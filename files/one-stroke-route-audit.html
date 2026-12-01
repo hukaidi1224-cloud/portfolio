@@ -85,12 +85,13 @@
   <p class="subtitle">画线是这款游戏唯一的部署动作——塔预置在节点上，玩家连一条线把它们激活，线的形状决定这一波的防线。设计时的判断是「多条线可行、余量不同」，但没人量过：<strong>同一波到底有几种画法，哪一种最省血</strong>。这份自测用游戏真实的战斗循环跑了 640 条画线方案来回答。</p>
 
   <div class="meta">
-    <span class="tag accent">自测对象：一笔画塔防 v6.13.1</span>
+    <span class="tag accent">自测对象：一笔画塔防 v6.13.1（历史证据）</span>
     <span class="tag">8 张种子地图 × 第 4/7/10/12 波</span>
     <span class="tag">640 条画线方案</span>
     <span class="tag">真实 startWave / updateWave 循环</span>
     <span class="tag">判据：守住 ＋ 余量</span>
   </div>
+  <p class="subtitle" style="font-size:13px;color:#8f9bb3;">注：本页数据基于 <strong>v6.13.1 时点</strong>；线上试玩已更新至更新版本（遗物全量、火圈等数值有调整），此处结论作为该时点的历史自测证据保留，不代表当前版本数值。</p>
 
   <h2>〇、为什么要测这个</h2>
   <p>这款游戏的伤害规则是「怪物只受塔的伤害，行进本身不掉血」。所以一条线的价值由两件事决定：<strong>它能激活几座塔</strong>，以及<strong>怪物在这条线上会走多久</strong>——走得越久，暴露在塔火下的时间越长。画线因此是纯粹的战术决策，值得用测量代替拍脑袋。</p>

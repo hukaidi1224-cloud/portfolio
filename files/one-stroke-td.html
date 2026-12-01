@@ -3,16 +3,24 @@
 <head data-page-node-id="TICxlmizY3Qpza7Pga8J07">
 <meta charset="UTF-8" data-page-node-id="EFvNCfi129Bx2MQaCgZwUA">
 <meta name="robots" content="noindex,nofollow">
-<title>一笔画塔防</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>一笔画塔防 · 波次实验版</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; }
+  body { overflow:hidden; }
+  #rotate-hint { display:none; }
+  @media (orientation:portrait) and (max-width:820px) {
+    #rotate-hint { display:flex; position:fixed; inset:0; z-index:9999; background:#0f0f1a; color:#9ff0d8;
+      align-items:center; justify-content:center; font-size:18px; text-align:center; line-height:1.7; padding:24px; }
+  }
   body {
     background:#1a1a2e; color:#eee;
     display:flex; flex-direction:column; align-items:center;
     min-height:100vh; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   }
-  #game-container { position:relative; margin:16px; }
-  canvas { border:2px solid #16213e; border-radius:8px; background:#0f0f1a; cursor:crosshair; display:block; }
+  #game-container { position:fixed; top:50%; left:50%; margin:0; transform-origin:center center; transform:translate(-50%,-50%) scale(1); }
+  canvas { border:2px solid #16213e; border-radius:8px; background:#0f0f1a; cursor:crosshair; display:block; touch-action:none; }
   #ui { position:absolute; top:10px; left:12px; right:12px; display:flex; justify-content:space-between; pointer-events:none; }
   .panel { background:rgba(22,33,62,0.92); padding:8px 14px; border-radius:6px; font-size:14px; }
   #res { display:flex; gap:8px; flex-shrink:0; }
@@ -23,20 +31,37 @@
   #status {
     position:absolute; bottom:12px; left:50%; transform:translateX(-50%);
     background:rgba(22,33,62,0.92); padding:9px 18px; border-radius:6px;
-    font-size:15px; text-align:center; white-space:nowrap;
+    font-size:14px; text-align:center; width:max-content; max-width:calc(100% - 24px);
   }
   #start-btn {
     margin-left:12px; padding:4px 16px; background:#27ae60; color:#fff;
     border:none; border-radius:5px; font-size:14px; cursor:pointer; vertical-align:middle;
   }
   #start-btn:hover { background:#2ecc71; }
+  #role-picker { position:fixed; z-index:35; bottom:clamp(12px,3vh,26px); left:50%; transform:translateX(-50%); width:min(680px,94vw); padding:14px; background:#182736; border:1px solid #527084; border-radius:10px; color:#e2edf4; }
+  #role-picker[hidden] { display:none; }
+  body:has(#role-picker:not([hidden])) #instructions { visibility:hidden; }
+  #role-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  #role-choices button { text-align:left; background:#24394b; color:inherit; border:1px solid #527084; border-radius:6px; padding:9px; cursor:pointer; }
+  #role-choices button[aria-pressed="true"] { border-color:#7ef0cf; background:#304c5c; }
+  #role-choices strong, #role-choices small { display:block; margin-bottom:4px; }
+  #role-map { margin-bottom:8px; color:#a9c8d8; }
+  #role-roster { margin:10px 0; }
+  #role-picker > button { padding:6px 12px; color:inherit; background:#24394b; border:1px solid #527084; border-radius:5px; cursor:pointer; }
+  #role-picker > #role-confirm { color:#142a26; background:#7ef0cf; border-color:#7ef0cf; font-weight:600; }
+  #role-picker button:focus-visible { outline:2px solid #f7dc6f; }
   #start-btn:disabled { background:#555; color:#aaa; cursor:not-allowed; }
   #start-btn:disabled:hover { background:#555; }
   #restart-btn {
     display:none; margin:8px 0; padding:8px 28px; background:#3498db; color:#fff;
     border:none; border-radius:6px; font-size:15px; cursor:pointer;
   }
-  #instructions { font-size:13px; color:#888; text-align:center; max-width:880px; line-height:1.7; margin-bottom:20px; }
+  #instructions { display:none; font-size:13px; color:#888; text-align:center; max-width:880px; line-height:1.7; margin-bottom:20px; } /* 保留为帮助内容源，不再常驻显示 */
+  #help-overlay { display:none; position:fixed; z-index:60; inset:0; background:rgba(6,10,16,.72); align-items:center; justify-content:center; padding:20px; }
+  #help-overlay .overlay-card { max-width:min(680px,94vw); max-height:86vh; overflow-y:auto; text-align:left; -webkit-overflow-scrolling:touch; }
+  #help-content { font-size:13px; line-height:1.85; color:#c6d2e0; }
+  #help-content b { color:#9ff0d8; }
+  #help-close { margin-top:14px; display:block; }
   #menu {
     position:fixed; display:none; background:#16213e; border:1px solid #2c3e50;
     border-radius:8px; padding:6px; z-index:10; box-shadow:0 4px 16px rgba(0,0,0,0.5);
@@ -68,6 +93,10 @@
   /* v6.12.0 稀有度：边框只做提示，文字标签始终可见（色觉障碍下也能读档位） */
   .shop-card.rarity-rare { border-color:#3d7ebf; }
   .shop-card.rarity-legend { border-color:#c9a227; box-shadow:0 0 12px rgba(201,162,39,.18); }
+  /* v7.3.6 角色专属配色走卡片底色，边框保留稀有度：三色底区分角色，稀有度仍由边框+卡面徽标显示 */
+  .shop-card.role-pierce { background:#0b3a42; }
+  .shop-card.role-hunt { background:#143d22; }
+  .shop-card.role-blast { background:#421d18; }
   .shop-card .rrarity { font-size:11px; padding:1px 7px; border-radius:8px; margin-left:4px; }
   .shop-card .rrarity.common { background:#2c3e50; color:#9ab; }
   .shop-card .rrarity.rare { background:#1c3a5a; color:#85c1e9; }
@@ -212,6 +241,23 @@
   #title-help { display:none; text-align:left; font-size:13px; line-height:1.65; color:#ccd5e3; }
   #result-stars { color:#f1c40f; font-size:34px; letter-spacing:4px; }
   #result-details { white-space:pre-line; }
+  /* ===== v7.7.0 轻过渡 / 漏怪红闪 / 结算排版 / BGM ===== */
+  #dmg-flash { position:fixed; inset:0; pointer-events:none; z-index:39; opacity:0;
+    background:radial-gradient(ellipse at center, rgba(231,76,60,0) 52%, rgba(231,76,60,.55) 100%); }
+  @keyframes hpPulse { 0%{transform:scale(1);} 30%{transform:scale(1.16); color:#ff6b5b;} 100%{transform:scale(1);} }
+  #hp.hp-hit { animation:hpPulse .32s ease-out; }
+  #wave-banner { position:fixed; left:50%; top:36%; transform:translate(-50%,-50%) scale(.94);
+    z-index:39; pointer-events:none; opacity:0; color:#eaf2fb; font-size:30px; font-weight:700;
+    letter-spacing:2px; text-shadow:0 2px 14px rgba(0,0,0,.65); transition:opacity .25s ease, transform .25s ease; }
+  #wave-banner.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
+  #result-overlay .overlay-card { animation:cardIn .3s ease-out; padding:26px 30px; min-width:322px; }
+  @keyframes cardIn { from{opacity:0; transform:translateY(10px) scale(.97);} to{opacity:1; transform:none;} }
+  #result-title { letter-spacing:2px; }
+  #result-stars { margin:6px 0 10px; }
+  #result-details { line-height:1.9; font-size:14px; color:#c6d2e0; margin:6px 0 16px; }
+  #copy-status { font-size:12px; color:#8fa6b8; min-height:16px; }
+  #result-overlay .overlay-card button { margin-top:8px; }
+  #bgm { display:none; }
   #build-tag { font-size:11px; color:#7f8c9a; margin-top:6px; letter-spacing:.02em; }
   #copy-run { background:#2e86c1; }
   #copy-status { font-size:12px; color:#9ff0d8; min-height:16px; margin:4px 0; }
@@ -226,6 +272,7 @@
 </style>
 </head>
 <body data-page-node-id="JXmjbLEVz5EAk6RTOM7PBl">
+<div id="rotate-hint">请把手机横过来玩 ›<br>（横屏体验最佳）</div>
 <div id="game-container" data-page-node-id="L2i6n0k3LXG8TdUwgPuY0c">
   <canvas id="game" width="800" height="600" data-page-node-id="fMoMFVfWsxTRv1glxcJh0u"></canvas>
   <div id="ui" data-page-node-id="5Kc6lgO1KkTjJZBuWLXPM7">
@@ -239,11 +286,12 @@
     </div>
   </div>
   <div id="status" data-page-node-id="bmArnKwXYUKihHSsJiIlnr"><span id="status-text" data-page-node-id="FHjSP0HF3FhEndiaTGcI4r">拖动画面移动 · 滚轮缩放 · 从基地拖线，终点落在出生点。每接 1 个出生点，每波多 1 份编队。</span><button id="start-btn" data-page-node-id="yCQpVrAdKtb95xlGnrAHmN">开始出怪 ▶</button></div>
-  <div id="top-controls"><button id="stats-btn" class="top-control" title="数据面板 (D)">数据</button><button id="pause-btn" class="top-control" title="暂停 (Esc)">⏸</button><button id="sound-btn" class="top-control" title="声音开关">🔊</button></div>
+  <div id="top-controls"><button id="stats-btn" class="top-control" title="数据面板 (D)">数据</button><button id="pause-btn" class="top-control" title="暂停 (Esc)">⏸</button><button id="sound-btn" class="top-control" title="声音开关">🔊</button><button id="delete-btn" class="top-control" title="删除模式：点节点删段（或长按节点删）">🧹</button><button id="help-btn" class="top-control" title="玩法说明">❔</button></div>
 </div>
 <div id="menu" data-page-node-id="RrMVy461WyL0XKCD6oxmBS"></div>
 <div id="shop" data-page-node-id="kPRLszgwZoKR3mtE1aYiOh">
   <div id="shop-title" data-page-node-id="35AsloA466ZB3V0IjuuNIM"></div>
+  <div id="shop-wave-summary" class="stat-note" aria-live="polite"></div>
   <div id="shop-cards" data-page-node-id="ZH3dPBdriMvIJOwR4kGPIe"></div>
   <button id="shop-reroll">刷新</button><button id="shop-skip" data-page-node-id="HMQyOqpOJKupwYsBEdC83Z">跳过</button><button id="shop-stats">数据面板</button>
 </div>
@@ -251,6 +299,7 @@
 <div id="instructions" data-page-node-id="tHkF2eMVx8exNdRqyNw4Ky">
   <b>操作</b>：拖动空白处移动视角，滚轮缩放，小地图跳转。从基地拖线，经过塔即激活；<b>终点落在出生点</b>才算连上。<br>
   <b>连点 = 怪物份数</b>：每接 1 个出生点，每波多 1 份完整编队。红圈逐波外扩；<b>更外环还有连着的出生点，内环就不算失守</b>。<br>
+  <b>首波赏金</b>：新接出生点的第一波小怪平分开拓赏金，击杀到账，漏怪会失去它身上的那份。Boss 不携带赏金。<br>
   <b>塔与开荒</b>：<b style="color:#2e86c1">↑ 箭塔</b> / <b style="color:#d4ac0d">◉ 减速</b> / <b style="color:#cb4335">✸ 爆破</b>。连线经过即激活，删线只休眠；暗色虚线塔不可通行，已激活的箭塔/爆破塔能开荒拿金，越往外塔越少。<br>
   <b>环层与路线</b>：内环简单、中环标准、外环高危高赏。外环跳过内环/中环时（孤军深入），外环怪每跳 1 环 +30% 血（最多 +60%）；<b>中环直插不加税</b>。<br>
   <b>波次与商店</b>：12 波；第 3/6/9 波是任务波（连到 ◆ 目标点得免费遗物），第 6/12 波是 Boss。波间商店固定 4 个货位（第 8 波起全遗物），可锁定、可花金币刷新；补给与遗物同一个池，每店最多 1 件；幸运提高高稀有度概率。<br>
@@ -259,14 +308,15 @@
 <div id="title-overlay" class="overlay">
   <div class="overlay-card">
     <h1>一笔画塔防</h1>
-    <p>从基地出发，用一笔画向外开拓领土：连线经过塔即激活，环层越远怪越肥也越凶，固定波次内让你的防线追上你的野心。</p>
+    <p>从基地出发，用一笔画向外开拓领土。连线经过塔就会激活，同一张地图可以换角色重开。</p>
     <div id="title-stats"></div>
     <div id="build-tag"></div>
-    <div id="title-main"><button id="title-start">开始游戏</button><button id="title-instructions">玩法说明</button></div>
+    <div id="title-main"><button id="title-start">选择角色</button><button id="title-instructions">玩法说明</button></div>
     <div id="title-help">
-      <b>目标：</b>从基地拖一笔画，连到出生点，守住 12 波。<br>
+      <b>目标：</b>从基地拖一笔画，连到出生点，守住 12 波并击杀终局 Boss。<br>
       <b>连线：</b>经过塔即激活；<b>终点必须是出生点</b>。没连到的线会变成橙色草稿，可继续拖或右键回收；草稿修好前不能开波。<br>
       <b>出生点：</b><b>每接 1 个点，每波多 1 份完整编队</b>。红圈逐波外扩；更外环还有连着的出生点，内环就不算失守。<br>
+      <b>首波赏金：</b>新点首波的小怪平分开拓赏金，击杀领取，漏怪失去它携带的份额。<br>
       <b>路线：</b>内环简单、中环标准、外环高危高赏。外环跳过内环/中环时（孤军深入），外环怪每跳 1 环 +30% 血（最多 +60%，Boss 减半）；<b>中环直插不加税</b>。<br>
       <b>波次与商店：</b>第 3/6/9 波任务波（连到 ◆ 得免费遗物），第 6/12 波 Boss。波间商店固定 4 个货位（第 8 波起全遗物），可锁定；遗物有红代价，卡扣点塔安装。<br>
       <button id="title-help-back">返回</button>
@@ -296,8 +346,21 @@
 </div>
 <div id="pause-overlay" class="overlay"><div class="overlay-card"><h2>已暂停</h2><button id="resume-btn">继续</button><button class="back-title">回标题</button></div></div>
 <div id="result-overlay" class="overlay"><div class="overlay-card"><h2 id="result-title"></h2><div id="result-stars"></div><p id="result-details"></p><button id="copy-run">复制本局数据</button><div id="copy-status"></div><button id="result-retry"></button><button class="back-title">回标题</button></div></div>
+<div id="help-overlay"><div class="overlay-card"><h2>玩法说明</h2><div id="help-content"></div><button id="help-close">关闭</button></div></div>
+<div id="dmg-flash"></div>
+<div id="wave-banner"></div>
+<audio id="bgm" loop preload="auto"></audio>
+<audio id="bgm-title" loop preload="auto"></audio>
 <div id="tutorial"><div class="tutorial-card"><button id="tutorial-skip">跳过教学</button><div id="tutorial-step"></div><div id="tutorial-text"></div><button id="tutorial-next">继续</button></div></div>
 
+<section id="role-picker" aria-label="选择角色" hidden>
+  <div id="role-map"></div>
+  <div id="role-choices"></div>
+  <p id="role-roster"></p>
+  <button id="role-confirm">确认角色</button>
+  <button id="role-next-map">换一张图</button>
+  <button id="role-back">返回</button>
+</section>
 <script id="game-data" type="application/json">
 {
   "_maintenance": "改数值只编辑本 JSON，然后运行 capability/codex-game-pipeline/specs/GTD-sync-data.cjs；不直接编辑 HTML 内嵌 DATA。",
@@ -404,7 +467,7 @@
   "towers": {
     "arrow": { "dmg": 25, "cd": 25, "range": 115, "color": "#2e86c1", "label": "箭塔", "sym": "↑" },
     "slow": { "cd": 40, "range": 95, "dur": 100, "factor": 0.45, "color": "#d4ac0d", "label": "减速塔", "sym": "◉" },
-    "blast": { "dmg": 16, "cd": 70, "range": 100, "splash": 55, "color": "#cb4335", "label": "爆破塔", "sym": "✸" }
+    "blast": { "dmg": 16, "cd": 70, "range": 100, "splash": 100, "color": "#cb4335", "label": "爆破塔", "sym": "✸" }
   },
   "zones": [
     { "name": "内环", "rMax": 300, "hpMul": 0.7, "goldMul": 0.6, "fill": "rgba(93,173,226,0.05)" },
@@ -425,11 +488,16 @@
     { "r": 490, "n": 16, "spread": 0.05, "jr": 4, "lock": 0.55, "off": 0 }
   ],
   "shop": { "paidSlots": 4, "paidRelics": 3, "allRelicWavesFrom": 8, "mutexWeight": 0.3, "intelSlots": 1, "rerollCosts": [20, 35, 50, 65, 80, 95], "rerollMax": 6, "familyOnePerShop": true },
+  "roles": {
+    "pierce": {"name":"穿阵手","tower":"arrow","variant":"贯穿箭塔","lead":"找一段能让怪物排成一列的长直路。","damage":0.96,"secondary":0.35,"range":110},
+    "hunt": {"name":"追猎手","tower":"arrow","variant":"追猎箭塔","lead":"让同一只怪在一座箭塔的射程里多待一会儿。","damage":0.88,"perStack":0.12,"maxStacks":3,"timeout":120,"endRange":20},
+    "blast": {"name":"爆破工兵","tower":"blast","variant":"燃地爆破塔","lead":"把线穿过火圈，或让怪从一个爆点走向下一个。","damage":0.75,"duration":54,"dps":12,"handoff":45}
+  },
+  "roleShop": {"commonByShop":3,"offerChance":0.35},
   "relics": [
     { "id": "g_rage", "type": "global", "name": "狂怒发条", "desc": "全局攻速 +100%", "cost": "，但伤害降至 35%", "price": 90, "rarity": "rare", "pair": "atkMod", "hooks": {"globalCdMul": 0.5, "globalDmgMul": 0.35}},
     { "id": "g_sniper", "type": "global", "name": "猎颅校准", "desc": "全局伤害 ×2.5", "cost": "，但攻速减半", "price": 90, "rarity": "rare", "pair": "atkMod", "hooks": {"globalCdMul": 2, "globalDmgMul": 2.5}},
-    { "id": "g_volley", "type": "global", "name": "箭雨敕令", "desc": "箭塔每次开火额外攻击 1 个射程内目标", "cost": "，第二发伤害为 50%", "price": 95, "rarity": "rare", "pair": "spread", "hooks": {"volleySecondMul": 0.5}},
-    { "id": "g_focus", "type": "global", "name": "点杀矩阵", "desc": "同塔连续攻击同一目标，每击伤害 +15%", "cost": "，至多叠 5 层；对群怪几乎无增益", "price": 95, "rarity": "rare", "pair": "spread", "hooks": {}},
+    { "id": "g_volley", "type": "global", "name": "箭雨敕令", "desc": "箭塔每次开火额外攻击 1 个射程内目标", "cost": "，第二发伤害为 50%", "price": 95, "rarity": "rare", "hooks": {"volleySecondMul": 0.5}},
     { "id": "g_frontier", "type": "global", "name": "远征法典", "desc": "每多连接 1 个环，全局伤害 +18%", "cost": "，但获得时基地生命 -20%", "price": 100, "rarity": "legend", "pair": "space", "hooks": {"frontierPerRing": 0.18, "frontierHpCostMul": 0.8}},
     { "id": "g_bastion", "type": "global", "name": "深垒誓约", "desc": "基地每满 20 血，全局伤害 +12%", "cost": "，但外环塔伤害 ×70%", "price": 100, "rarity": "legend", "pair": "space", "hooks": {"bastionPerHp": 20, "bastionDmgMul": 0.12, "bastionOuterDmgMul": 0.7}},
     { "id": "g_toxin", "type": "global", "name": "腐毒导管", "desc": "每次攻击附加毒素：每秒 8 点，持续 3 秒", "cost": "，至多叠 3 层；全局伤害 ×80%", "price": 90, "rarity": "rare", "hooks": {"globalDmgMul": 0.8, "poisonDps": 8, "poisonDur": 180, "poisonMax": 3}},
@@ -485,8 +553,27 @@
     { "id": "g_twin_prism", "type": "global", "name": "双生·棱镜", "desc": "双生塔的异型紧挨加成 +15% → +20%", "price": 70, "rarity": "common", "requiresAny": ["g_twin"], "hooks": {"twinPrismAdd": 0.05}},
     { "id": "g_corner_edge", "type": "global", "name": "拐角·外沿", "desc": "急转弯每弯 +5% → +6%，上限 +35% → +40%", "price": 70, "rarity": "common", "requiresAny": ["g_corner"], "hooks": {"cornerPerAdd": 0.01, "cornerCapAdd": 0.05}},
     { "id": "g_barrage_edge", "type": "global", "name": "火力·扩爆", "desc": "爆破塔溅射半径 +20%", "price": 70, "rarity": "common", "requiresAny": ["g_barrage"], "hooks": {"blastSplashRadiusMul": 1.2}},
-    { "id": "g_pierce", "type": "global", "name": "穿甲弹头", "desc": "箭塔的弹穿过主目标，对身后 40 像素内最近的敌人造成 50% 伤害", "price": 85, "rarity": "rare", "towerType": "arrow", "hooks": {"pierceRadius": 40, "pierceDmgMul": 0.5}},
-    { "id": "g_ember", "type": "global", "name": "燃地", "desc": "爆破塔的爆炸落点留下 2 秒燃烧地面，每秒 10 点伤害", "price": 95, "rarity": "rare", "towerType": "blast", "hooks": {"emberDps": 10, "emberDur": 120}},
+    {"id":"v7_p_line","type":"global","role":"pierce","name":"加长箭杆","desc":"直线贯穿的副目标搜索距离从 110 像素增至 145 像素。","price":65,"rarity":"common","hooks":{"pierceRange":145}},
+    {"id":"v7_p_turn","type":"global","role":"pierce","name":"折角导轨","desc":"打中标记弯道内的敌人时，若直线穿不到第二只，可绕弯打中另一侧的一只。","price":70,"rarity":"common","hooks":{}},
+    {"id":"v7_p_wedge","type":"global","role":"pierce","name":"楔面箭头","desc":"贯穿可命中偏离弹道的敌人，左右各放宽 4°。","price":85,"rarity":"rare","hooks":{"pierceAngleDeg":4}},
+    {"id":"v7_p_guard","type":"global","role":"pierce","name":"借锋箭尖","desc":"前排挨过主箭仍存活时，贯穿副伤倍率从 35% 提高到 55%。","price":90,"rarity":"rare","hooks":{"pierceGuard":0.2}},
+    {"id":"v7_p_corner","type":"global","name":"拐点前哨","desc":"箭塔的主箭打中该塔标记弯道内的敌人时，伤害 +15%。","price":95,"rarity":"rare","hooks":{"cornerShot":1.15}},
+    {"id":"v7_p_deep","type":"global","role":"pierce","name":"纵深贯射","desc":"直线贯穿后可沿同一方向再击中一只怪，第三击造成主箭 20% 伤害。","price":125,"rarity":"legend","hooks":{"pierceThird":0.2}},
+    {"id":"v7_h_steady","type":"global","role":"hunt","name":"满弦箭簇","desc":"已叠至第 3 层的主箭额外造成标准主箭 12% 伤害。","price":65,"rarity":"common","hooks":{"huntFull":0.12}},
+    {"id":"v7_h_relay","type":"global","role":"hunt","name":"接猎铰链","desc":"怪离开前塔射程后，下游追猎塔可在 2 秒内继承最多 2 层追猎。","price":70,"rarity":"common","hooks":{"huntRelay":2}},
+    {"id":"v7_h_keep","type":"global","role":"hunt","name":"稳定瞄具","desc":"无命中时保留追猎层数 3 秒。接猎铰链的待交接时间也延长到 3 秒。","price":85,"rarity":"rare","hooks":{"huntTimeout":180}},
+    {"id":"v7_h_cross","type":"global","role":"hunt","name":"双线夹击","desc":"同一只怪同时处于两座已有至少 2 层追猎的箭塔射程内时，参与塔的主箭伤害 +10%。","price":90,"rarity":"rare","hooks":{"huntCross":1.1}},
+    {"id":"v7_h_exit","type":"global","role":"hunt","name":"末程箭","desc":"开火时怪沿路线离出射程不足 20 像素，命中达到 2 层时伤害 +25%。","price":95,"rarity":"rare","hooks":{"huntExit":1.25}},
+    {"id":"v7_h_release","type":"global","role":"hunt","name":"放弦机括","desc":"已满层时下一发主箭伤害 +25%，命中后清空层数，继续追击同一目标。","price":125,"rarity":"legend","hooks":{"huntRelease":1.25}},
+    {"id":"v7_b_hold","type":"global","role":"blast","name":"保温引信","desc":"基础爆炸的火圈持续时间从 54 帧增至 65 帧。","price":65,"rarity":"common","hooks":{"fireDuration":65}},
+    {"id":"v7_b_carry","type":"global","role":"blast","name":"余烬砖","desc":"怪走出所有活跃火圈后继续灼烧 45 帧，进入任意火圈时余烬熄灭。","price":70,"rarity":"common","hooks":{"fireCarry":45}},
+    {"id":"v7_b_core","type":"global","role":"blast","name":"炽心炉","desc":"基础爆炸的火圈内半径每秒额外造成 4 点伤害。","price":85,"rarity":"rare","hooks":{"fireCore":4}},
+    {"id":"v7_b_step","type":"global","role":"blast","name":"火线接力","desc":"出圈的怪可让下游已经点燃的基础火圈延长 15 帧，每圈限一次。","price":90,"rarity":"rare","hooks":{"fireExtend":15}},
+    {"id":"v7_b_spread","type":"global","role":"blast","name":"引火砖","desc":"出圈的怪可点燃下游未燃的爆破塔，生成 30 帧火圈，每塔每波限一次。","price":95,"rarity":"rare","hooks":{"fireIgnite":30}},
+    {"id":"v7_b_fuse","type":"global","role":"blast","name":"连烧炉","desc":"同塔在基础火圈熄灭前再次爆炸，新火圈每秒额外造成 4 点伤害。","price":125,"rarity":"legend","hooks":{"fireRefresh":4}},
+    {"id":"v7_b_heat","type":"global","role":"blast","name":"蓄热炉","desc":"敌人每在火圈里受灼烧 0.75 秒，火圈对它的伤害 +100%，最多 +300%。换火圈可接续，断火超过 0.4 秒后热度清空。","price":75,"rarity":"common","hooks":{"fireHeatStepFrames":45,"fireHeatGapFrames":24,"fireHeatStepBonus":1,"fireHeatMaxTier":3}},
+    {"id":"v7_b_crossfire","type":"buckle","role":"blast","towerType":"arrow","name":"火场集火卡扣","desc":"装在箭塔上。主箭命中活跃火圈内的敌人时，额外造成这支箭伤害的 80%。","price":65,"rarity":"rare","hooks":{"fireArrowBonus":0.8}},
+    {"id":"v7_s_reentry","type":"global","name":"折返刻度","desc":"怪物离开一座输出塔的射程至少 0.5 秒后折返，1 秒内吃到的第一发主攻击伤害 +25%。每敌每塔每波一次。","price":85,"rarity":"rare","hooks":{"reentryBonus":1.25,"reentryAway":30,"reentryWindow":60}},
     { "id": "q_first", "type": "buckle", "name": "首杀卡扣", "desc": "本塔每波第一次击杀额外 +15 金", "price": 55, "rarity": "rare", "hooks": {"firstBuckleGold": 15}},
     { "id": "q_dense", "type": "buckle", "name": "群塔卡扣", "desc": "路径上前后紧挨 2 座塔时，该塔伤害 +20%", "price": 55, "rarity": "rare", "hooks": {"denseBuckleMul": 1.2, "denseNeed": 2}},
     { "id": "c_whet", "type": "global", "name": "磨刀石", "desc": "全局伤害 +10%，可叠 5 层", "price": 60, "rarity": "common", "family": "dmg", "tier": 1, "stackable": true, "maxStacks": 5, "priceStep": 0.15, "stackDesc": "伤害 +10%", "hooks": {"stackDmgAdd": 0.1}},
@@ -509,7 +596,7 @@
     ["normal", "normal", "normal"],
     ["normal", "normal", "fast"],
     ["normal", "normal", "fast", "fast"],
-    ["normal", "normal", "fast", "fast"],
+    ["normal", "normal", "fast", "mist"],
     ["normal", "fast", "heavy", "mist"],
     ["normal", "normal", "fast", "fast", "heavy"],
     ["normal", "normal", "fast", "heavy", "gilded"],
@@ -519,10 +606,13 @@
     ["normal", "fast", "heavy", "heavy", "splitter", "splitter"],
     ["normal", "fast", "fast", "fast", "heavy", "splitter", "splitter"]
   ]
+,
+  "waveCurve": {"hp":[1,1.17,1.34,1.51,1.6800000000000002,1.85,2.02,2.45,2.68,2.95,3.32,3.65],"bossHp":{"12":2.9},"orders":{"8":[["heavy",30],["normal",80],["fast",145],["heavy",220],["normal",275]],"9":[["normal",30],["splitter",75],["normal",125],["heavy",165],["splitter",220],["fast",255]],"10":[["heavy",30],["splitter",90],["normal",115],["heavy",145],["fast",190],["normal",240]],"11":[["heavy",30],["normal",80],["splitter",105],["heavy",235],["splitter",300],["fast",330]],"12":[["heavy",45],["normal",95],["splitter",160],["fast",230],["splitter",255],["fast",375],["fast",510]]},"bossDelay":{"12":30},"intel":["","","","","","","","留出持续火力，接住前后两只重甲","分裂后的子怪更耐打，留一座塔守末段","重甲增厚，第二只提前出场；让它们经过连续火力","前段处理重甲，末段接住更耐打的子怪和快怪","Boss 先出场，快怪分批追来；给末段留出补刀位置"],"hpByType":{"9":{"splitter":1.1,"mini":1.35},"10":{"heavy":1.38},"11":{"heavy":1.12,"splitter":1.32,"mini":2.4,"fast":1.9}}}
 }
 </script>
 <script>
 const DATA = JSON.parse(document.getElementById('game-data').textContent);
+const ROLES = DATA.roles;
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const W = 800, H = 600;                 // 视口（屏幕）
@@ -531,6 +621,19 @@ const CX = 750, CY = 650;               // 世界中心（基地）
 const DPR = Math.max(1, window.devicePixelRatio || 1);
 canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
 canvas.width = W * DPR; canvas.height = H * DPR;
+// v7.8.0 移动端：整体等比缩放 #game-container 适配视口（桌面封顶 1，不放大）；坐标由 rect 反算，缩放透明
+function fitStage() {
+  const c = document.getElementById('game-container');
+  if (!c) return;
+  const nw = c.offsetWidth, nh = c.offsetHeight;
+  if (!nw || !nh) return;
+  const s = Math.min(1, (window.innerWidth - 6) / nw, (window.innerHeight - 6) / nh);
+  c.style.transform = `translate(-50%,-50%) scale(${s})`;
+}
+window.addEventListener('resize', fitStage);
+window.addEventListener('orientationchange', () => setTimeout(fitStage, 150));
+setTimeout(fitStage, 0);
+if (window.ResizeObserver) new ResizeObserver(fitStage).observe(document.getElementById('game-container'));
 
 // ===== 镜头 =====
 const ZMIN = 0.45, ZMAX = 1.5;
@@ -566,7 +669,7 @@ function clampCam() {
 function centerCamOn(wx, wy) { cam.x = wx - viewW() / 2; cam.y = wy - viewH() / 2; clampCam(); }
 
 // ===== 常量 =====
-const PHASE = { PREP: 0, WAVE: 1, WIN: 2, OVER: 3, TITLE: 4 };
+const PHASE = { PREP: 0, WAVE: 1, WIN: 2, OVER: 3, TITLE: 4, ROLE: 5 };
 const MAXWAVE = DATA.maxWave;
 // v6.2.4：环境/节奏数值统一收进 DATA.economy，消除散落魔法数字（便于调参 & 引擎移植）
 const ECO = DATA.economy || {};
@@ -593,12 +696,14 @@ const RELICS = DATA.relics;
 
 // ===== 试玩 build（v6.7.10） =====
 // 链接可带 ?pid=A1 做玩家编号；导出数据里带 build/pid，方便问卷对号。
-const BUILD_ID = 'v6.13.1-playtest-20261110';
+const BUILD_ID = 'v7.8.1-help-20261130';
+let roleId, shownRoleCommons;
 const PLAYTEST_PID = (() => {
   try { return new URLSearchParams(location.search).get('pid') || ''; }
   catch (_) { return ''; }
 })();
 let runLog = null;
+let finalBoss = 'pending';
 let lastRunExport = null;
 
 // ===== 状态 =====
@@ -611,11 +716,13 @@ let firstKillThisWave = false;  // v6.8.0 首杀赏金：本波是否已被击�
 let firstKillTowerId = null;    // v6.10.0 首杀读数：本波第一杀来自哪座塔（画布标记用）
 let nodes, byId, adj, spawnIds;
 let path, drawing, draft;   // draft：未确认的非法草稿（末端不是出生点），保留待修
+let prevRoute = null;       // v7.6.0：上一波已提交路线快照，PREP 时淡显作下一波画线参考
+let bossPreviewId = null;
 let monsters, projectiles, effects, floats, queue, spawnTimer;
 let burning;   // v6.13.0 燃地：地面持续伤害区（{x,y,r,until,src}），每塔最多 1 块
 let ownedGlobals, ownedBuckles, iidCounter, lockedOffers;
 let quest, pendingMalus, shopQueue, intelShops;   // intelShops = 黑市情报还剩几家店多 1 张货
-let everConnected, warnedZones, ringLostHpMul, waveHpMul;
+let everConnected, bountyDeployed, warnedZones, ringLostHpMul, waveHpMul;
 let random = Math.random, currentSeed = DATA.seedPool[0], paused = false;
 let gameStartedAt = 0, resultRecorded = false, tutorialStep = 0;
 // v6.11.0 数据看板：statsPausedBefore 记住打开前是否已暂停，关闭时原样恢复
@@ -665,6 +772,7 @@ function maxExpandedRing() {
 
 // ===== 音频 =====
 let audioCtx = null, soundOn = storageGet('sound_on', '1') !== '0', lastFireSound = -Infinity;
+const SFX_GAIN = 1.7;   // v7.7.2 音效整体增益：相对 BGM 提高可辨识度
 function unlockAudio() {
   if (!soundOn) return null;
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -676,6 +784,7 @@ function unlockAudio() {
 function tone(freq, duration = 0.08, type = 'sine', delay = 0, volume = 0.06, endFreq = null) {
   const ac = unlockAudio();
   if (!ac) return false;
+  volume = Math.min(0.7, volume * SFX_GAIN);
   const osc = ac.createOscillator(), gain = ac.createGain ? ac.createGain() : null;
   const at = (ac.currentTime || 0) + delay;
   osc.type = type;
@@ -701,15 +810,64 @@ function playSound(name) {
   else if (name === 'clear') { tone(440, .12, 'sine', 0, .05); tone(660, .18, 'sine', .13, .05); }
   else if (name === 'win') [523,659,784,1047].forEach((f,i) => tone(f,.38,'sine',i*.35,.06));
   else if (name === 'lose') [330,247,165,110].forEach((f,i) => tone(f,.42,'triangle',i*.36,.06));
+  else if (name === 'click') tone(520, .025, 'square', 0, .02, 560);
+  else if (name === 'buy') { tone(330, .05, 'triangle', 0, .05, 460); tone(540, .08, 'sine', .045, .05); }
 }
 function shakeScreen() {
   canvas.style.transform = 'translate(4px, -2px)';
   setTimeout(() => { canvas.style.transform = ''; }, 90);
 }
+// ===== v7.7.1 双轨 BGM：title=界面曲(#bgm-title) / game=游戏内曲(#bgm)；战斗压低游戏内轨 =====
+const BGM_VOL = 0.4, BGM_DUCK = 0.2;   // v7.7.2 略压低 BGM，突出音效
+let bgmScene = 'title';
+function playScene(s) {
+  bgmScene = s;
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) return; // 无头测试环境跳过媒体播放（jsdom 不支持 play）
+  const T = document.getElementById('bgm-title'), G = document.getElementById('bgm');
+  if (!T || !G) return;
+  if (!soundOn) { try { T.pause(); } catch (e) {} try { G.pause(); } catch (e) {} return; }
+  if (s === 'title') {
+    try { if (!G.paused) G.pause(); } catch (e) {}
+    if (T.src) { T.volume = BGM_VOL; try { const p = T.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  } else {
+    try { if (!T.paused) T.pause(); } catch (e) {}
+    if (G.src) { G.volume = BGM_VOL; try { const p = G.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  }
+}
+function startMusic() { playScene(bgmScene); }
+function duckMusic(during) {
+  const el = document.getElementById('bgm');
+  if (!el || !el.src) return;
+  el.volume = during ? BGM_DUCK : BGM_VOL;
+}
 function setSound(on) {
   soundOn = !!on; storageSet('sound_on', soundOn ? '1' : '0');
   document.getElementById('sound-btn').textContent = soundOn ? '🔊' : '🔇';
-  if (soundOn) unlockAudio();
+  if (soundOn) { unlockAudio(); playScene(bgmScene); }
+  else { ['bgm', 'bgm-title'].forEach(id => { const el = document.getElementById(id); if (el) { try { el.pause(); } catch (e) {} } }); }
+}
+// ===== v7.7.0 漏怪红闪 + 血量脉冲 =====
+function flashDamage(dmg) {
+  const el = document.getElementById('dmg-flash');
+  const hp = document.getElementById('hp');
+  if (el) {
+    el.style.transition = 'none';
+    el.style.opacity = String(Math.min(1, 0.35 + dmg / 40));
+    void el.offsetWidth;
+    el.style.transition = 'opacity .5s ease-out';
+    el.style.opacity = '0';
+  }
+  if (hp) { hp.classList.remove('hp-hit'); void hp.offsetWidth; hp.classList.add('hp-hit'); }
+}
+// ===== v7.7.0 开波轻过渡横幅 =====
+let bannerTimer = null;
+function showBanner(text, sub) {
+  const el = document.getElementById('wave-banner');
+  if (!el) return;
+  clearTimeout(bannerTimer);
+  el.textContent = text + (sub ? ' · ' + sub : '');
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  bannerTimer = setTimeout(() => el.classList.remove('show'), 1100);
 }
 
 const passable = n => n.kind !== 'tower' || !n.locked;
@@ -1151,8 +1309,10 @@ function towerCooldownFrames(n, bk) {
 function towerRangePx(n, bk) {
   const t = TOWER[n.ttype];
   bk = bk || buckleHooks(n) || {};
-  let range = Math.round(t.range * gHook('globalRangeMul') * stackRangeMul());
+  const base = n.ttype === 'blast' ? t.splash : t.range;
+  let range = Math.round(base * gHook('globalRangeMul') * stackRangeMul());
   if (bk.rangeMul) range = Math.round(range * bk.rangeMul);
+  if (n.ttype === 'blast') range = Math.round(range * gHook('blastSplashRadiusMul'));
   return range;
 }
 // 减速塔的实际减速幅度：与 updateWave 命中分支同一公式（v6.13.0 起不再有卡扣强度倍率，底线仍是速度下限）
@@ -1181,14 +1341,7 @@ function bastionDmgMul(n) {
   if (n && zoneOf(n.x, n.y) === 2) mul *= gHook('bastionOuterDmgMul');
   return mul;
 }
-function focusDmgMul(n, m) {
-  if (!hasGlobal('g_focus')) return 1;
-  const per = ECO.focusPerStack != null ? ECO.focusPerStack : 0.15;
-  const cap = ECO.focusMaxStacks != null ? ECO.focusMaxStacks : 5;
-  if (n.focusTarget === m) n.focusStacks = Math.min((n.focusStacks || 0) + 1, cap);
-  else { n.focusTarget = m; n.focusStacks = 0; }
-  return 1 + per * (n.focusStacks || 0);
-}
+
 function applyPoison(m) {
   if (!hasGlobal('g_toxin') || !m || m.alive === false) return;
   if (!m.poison) m.poison = [];
@@ -1221,20 +1374,29 @@ function applyMirrorAtWaveStart() {
   const src = onPathTowers.find(n => n.buckle);
   if (!src) return;
   const inst = ownedBuckles.find(b => b.iid === src.buckle);
-  const candidates = onPathTowers.filter(n => n !== src && !n.buckle);
-  if (!inst || !candidates.length) return;
+  if (!inst) return;
+  const def = relicDef(inst.defId);
+  const candidates = onPathTowers.filter(n => n !== src && !n.buckle && buckleFitsTower(def, n));
+  if (!candidates.length) return;
   const t = candidates[Math.floor(rnd() * candidates.length)];
   t.mirrorDefId = inst.defId;
   floats.push({ x: t.x, y: t.y - 24, text: '镜像复制', color: '#aed6f1', life: 70 });
 }
 function clearMirrors() { for (const n of nodes) if (n.mirrorDefId) n.mirrorDefId = null; }
+function buckleFitsTower(def, n) { return !def.towerType || def.towerType === n.ttype; }
 function buckleHooks(n) {
   if (!n) return null;
   if (n.buckle) {
     const inst = ownedBuckles.find(b => b.iid === n.buckle);
-    if (inst) return RELICS.find(o => o.id === inst.defId).hooks;
+    if (inst) {
+      const def = relicDef(inst.defId);
+      if (buckleFitsTower(def, n)) return def.hooks;
+    }
   }
-  if (n.mirrorDefId) return RELICS.find(o => o.id === n.mirrorDefId).hooks;
+  if (n.mirrorDefId) {
+    const def = relicDef(n.mirrorDefId);
+    if (buckleFitsTower(def, n)) return def.hooks;
+  }
   return null;
 }
 
@@ -1377,7 +1539,8 @@ function buildGraph() {
   for (const n of nodes) {
     if (n.kind !== 'tower' || !n.locked) continue;
     const canShoot = nodes.some(o => o.kind === 'tower' && !o.locked
-      && Math.hypot(o.x - n.x, o.y - n.y) <= TOWER.arrow.range);
+      && (o.ttype === 'arrow' || o.ttype === 'blast')
+      && Math.hypot(o.x - n.x, o.y - n.y) <= (o.ttype === 'blast' ? TOWER.blast.splash : TOWER.arrow.range));
     if (!canShoot) { n.locked = false; n.reclaim = 0; }
   }
 }
@@ -1396,7 +1559,10 @@ function reachableFrom(start) {
 }
 
 // ===== 初始化 =====
-function initGame(seed = nextSeed()) {
+function initGame(seed = nextSeed(), role = 'pierce') {
+  if (!Object.hasOwn(ROLES, role)) throw new Error('Unknown role: ' + role);
+  roleId = role;
+  shownRoleCommons = new Set();
   currentSeed = Number(seed) >>> 0;
   random = mulberry32(currentSeed);
   buildGraph();
@@ -1404,18 +1570,18 @@ function initGame(seed = nextSeed()) {
   energy = DATA.startEnergy != null ? DATA.startEnergy : 10;
   gold = DATA.startGold != null ? DATA.startGold : 100;
   baseMaxHp = DATA.baseMaxHp != null ? DATA.baseMaxHp : 100;   // v6.4：上限可变
-  baseHP = baseMaxHp; kills = 0; enemyLeakDamage = 0;
-  path = []; drawing = null; draft = null;
+  baseHP = baseMaxHp; kills = 0; enemyLeakDamage = 0; finalBoss = 'pending';
+  path = [0]; drawing = null; draft = null; bossPreviewId = null; prevRoute = null; playScene('game');
   monsters = []; projectiles = []; effects = []; floats = []; queue = []; spawnTimer = 0; burning = [];
   ownedGlobals = []; ownedBuckles = []; iidCounter = 0; lockedOffers = new Set();
   hoardSnapshot = gold; paidShopCount = 0; announcedTaxPct = -1;
   quest = null; pendingMalus = 0; shopQueue = []; intelShops = 0;
   deposit = null; pityCounter = 0; supplyBought = {}; supplyLog = []; currentShop = null;
   firstKillThisWave = false;
-  everConnected = new Set(); warnedZones = new Set(); ringLostHpMul = 1; waveHpMul = 1;
+  everConnected = new Set(); bountyDeployed = new Set(); warnedZones = new Set(); ringLostHpMul = 1; waveHpMul = 1;
   paused = false; resultRecorded = false; gameStartedAt = Date.now();
   statsTab = 'main';
-  runLog = { build: BUILD_ID, pid: PLAYTEST_PID || null, seed: currentSeed, startedAt: new Date().toISOString(), waves: [], shops: [], supplies: [] };
+  runLog = { build: BUILD_ID, pid: PLAYTEST_PID || null, seed: currentSeed, role: roleId, startedAt: new Date().toISOString(), waves: [], shops: [], supplies: [] };
   lastRunExport = null;
   centerCamOn(CX, CY);
   closeMenu(); closeShop(); showRestart(false); closeOverlays();
@@ -1425,25 +1591,132 @@ function initGame(seed = nextSeed()) {
   maybeStartTutorial();
 }
 
+function roleTowerName(type) {
+  return ROLES[roleId].tower === type ? ROLES[roleId].variant : TOWER[type].label;
+}
+
+function showRolePicker(seed) {
+  initGame(seed, roleId);
+  phase = PHASE.ROLE;
+  hideTutorial();
+  showRestart(false);
+  const panel = document.getElementById('role-picker');
+  const choices = document.getElementById('role-choices');
+  choices.replaceChildren();
+  for (const [id, role] of Object.entries(ROLES)) {
+    const button = document.createElement('button');
+    button.dataset.role = id;
+    const name = document.createElement('strong');
+    const lead = document.createElement('small');
+    name.textContent = role.name;
+    lead.textContent = role.lead;
+    button.append(name, lead);
+    button.onclick = () => {
+      roleId = id;
+      updateRolePicker();
+    };
+    choices.append(button);
+  }
+  panel.hidden = false;
+  updateRolePicker();
+  refreshUI();
+}
+
+function updateRolePicker() {
+  document.getElementById('role-map').textContent = '地图 ' + currentSeed;
+  document.getElementById('role-roster').textContent = ['arrow', 'slow', 'blast']
+    .map(type => TOWER[type].sym + ' ' + roleTowerName(type)).join('　');
+  for (const button of document.querySelectorAll('#role-choices button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.role === roleId));
+  }
+}
+
+function nextRouteNodes(from, visited) {
+  return [...adj.get(from)].filter(id => !visited.has(id) && passable(byId[id]));
+}
+
+function questExtensionCost(target, route = path, budget = energy) {
+  if (budget < 2) return null;
+  const start = route.at(-1) ?? 0;
+  const used = new Set(route.slice(0, -1));
+  if (target === start || used.has(target) || !passable(byId[target])) return null;
+
+  // 找从任务点出发的两条不共用节点的路，一条接线尾，一条接出生点。
+  // 节点拆成入口和出口，容量为 1。两次最短增广允许第二条路重排第一条路，得到最少总段数。
+  const indices = new Map(nodes.filter(n => !used.has(n.id) && passable(n)).map((n, i) => [n.id, i * 2]));
+  const spawnExit = indices.size * 2, sink = spawnExit + 1;
+  const source = indices.get(target) + 1;
+  const edges = [];
+  function link(from, to, cost) {
+    const forward = { from, to, cost, free: true };
+    const reverse = { from: to, to: from, cost: -cost, free: false };
+    forward.reverse = reverse;
+    reverse.reverse = forward;
+    edges.push(forward, reverse);
+  }
+  for (const [id, entry] of indices) {
+    link(entry, entry + 1, 0);
+    for (const next of adj.get(id)) {
+      if (next !== target && indices.has(next)) link(entry + 1, indices.get(next), 1);
+    }
+    if (id === start) link(entry + 1, sink, 0);
+    else if (byId[id].kind === 'spawn') link(entry + 1, spawnExit, 0);
+  }
+  link(spawnExit, sink, 0);
+
+  let total = 0;
+  for (let leg = 0; leg < 2; leg++) {
+    const costs = Array(sink + 1).fill(Infinity);
+    const via = Array(sink + 1);
+    costs[source] = 0;
+    // 反向边可以撤销已计费的路径段，费用为负，所以用 Bellman–Ford。
+    for (let pass = 0; pass < sink; pass++) {
+      let changed = false;
+      for (const edge of edges) {
+        const cost = costs[edge.from] + edge.cost;
+        if (!edge.free || cost >= costs[edge.to]) continue;
+        costs[edge.to] = cost;
+        via[edge.to] = edge;
+        changed = true;
+      }
+      if (!changed) break;
+    }
+    total += costs[sink];
+    if (total > budget) return null;
+    for (let at = sink; at !== source;) {
+      const edge = via[at];
+      edge.free = false;
+      edge.reverse.free = true;
+      at = edge.from;
+    }
+  }
+  return total;
+}
+
 function announcePrep() {
   quest = null;
   const intel = waveIntel(wave);
   if (isQuestWave(wave)) {
     const reach = reachableFrom(0);
     const onPath = new Set(path);
-    let pool = nodes.filter(n => (n.kind === 'junction' || n.kind === 'tower')
+    const pool = nodes.filter(n => (n.kind === 'junction' || n.kind === 'tower')
       && !n.locked && reach.has(n.id) && !onPath.has(n.id)
-      && Math.hypot(n.x - CX, n.y - CY) < 475   // 任务目标不出中环
-      && n.kind !== 'spawn');                   // 不选出生点（已在路径终点语义内）
+      && Math.hypot(n.x - CX, n.y - CY) < 475); // 任务目标不出中环
     if (pool.length) {
-      const t = pool[Math.floor(rnd() * pool.length)];
+      const direct = pool.map(node => ({ node, cost: questExtensionCost(node.id) }))
+        .filter(entry => entry.cost !== null);
+      const roll = rnd();
+      const picked = direct[Math.floor(roll * direct.length)];
+      const t = picked?.node ?? pool[Math.floor(roll * pool.length)];
       quest = { nodeId: t.id, resolved: false };
-      setStatus(`【任务波】把路径连到 ◆ 目标点（${ZONES[zoneOf(t.x, t.y)].name}），完成得免费遗物！${intel}`);
+      const routeHint = picked ? `｜至少再画 ${picked.cost} 段，经任务点收在出生点`
+        : '｜当前线尾和余能量无法直接完成，可回撤改线';
+      setStatus(`【任务波】◆ ${ZONES[zoneOf(t.x, t.y)].name}目标｜完成得免费遗物，未完成则下波怪物生命 +20%${routeHint}${intel}`);
       return;
     }
   }
   const warning = warnedZoneNames();
-  const tutorial = wave === 1 ? '红圈逐波外扩；更外环还有连着的出生点，内环就不算失守。每接 1 个出生点，每波多 1 份编队。第一波先接 1 个点就够了。' : '';
+  const tutorial = wave === 1 ? ROLES[roleId].name + '：' + ROLES[roleId].lead + ' 红圈逐波外扩；更外环还有连着的出生点，内环就不算失守。每接 1 个出生点，每波多 1 份编队。第一波先接 1 个点就够了。' : '';
   const early = wave === 2 ? '第 2 波：点已激活的塔可以装卡扣；暗色锁塔用箭塔/爆破塔开荒。' : '';
   const taxNote = skipTaxNote();
   setStatus(warning.length
@@ -1470,7 +1743,11 @@ function skipTaxNote() {
 }
 
 function waveIntel(w) {
-  if (w === 3) return '；波前情报：W5 有雾行者，需减速塔显形';
+  if (w === MAXWAVE) return `；必须击杀终局 Boss；${DATA.waveCurve.intel[w - 1]}`;
+  const labIntel = DATA.waveCurve.intel[w - 1];
+  if (labIntel) return `；${labIntel}`;
+  if (w === 3) return '；波前情报：下一波有雾行者，减速塔可使它显形';
+  if (w === 4) return '；本波有雾行者，让减速塔先显形，再让输出塔接上';
   if (w === 5) return '；本波有雾行者，需减速塔显形；W7 携金兽漏怪额外扣 30 金';
   return '';
 }
@@ -1479,7 +1756,10 @@ const isQuestWave = w => DATA.questWaves.includes(w);
 const isBossWave  = w => DATA.bossWaves.includes(w);
 
 // ===== 波次 =====
-function waveComposition(w) { return (DATA.waves[w - 1] || []).slice(); }
+function waveOrders(w) {
+  return DATA.waveCurve.orders[w] ?? (DATA.waves[w - 1] || []).map((type, i) => [type, 30 + i * 50]);
+}
+function waveComposition(w) { return waveOrders(w).map(([type]) => type); }
 const hpScale = w => DATA.hpScale.base + DATA.hpScale.perWave * (w - 1);
 const activatedSpawns = () => spawnIds.filter(id => path.includes(id));
 const spawnRingRadius = z => SPAWN_RINGS.find(r => r.zone === z).r;
@@ -1550,10 +1830,10 @@ function removePathAfter(index) {
   // 删掉唯一的外环兵线时，内环/中环会连带失守，旧逻辑只点名外环。
   const beforeNow = new Set(lostZonesAt(wave));
   const beforeSoon = new Set(lostZonesAt(wave + 1));
-  const removedSegs = path.length - 1 - index;
-  // v6.2.2：路径恒以基地为起点。删到基地时保留 [0]，避免退化成空数组
-  // （空数组会让「起点判定 / 环层连接数 / 渲染首段」全线偏移，且玩家无法重新起手）。
-  path = index <= 0 ? [0] : path.slice(0, index);
+  // 右键同时移除点击的节点。基地保留，退款按前后的实际段数差计算。
+  const kept = Math.max(1, index);
+  const removedSegs = path.length - kept;
+  path = path.slice(0, kept);
   energy += removedSegs;
   const lostNow = lostZonesAt(wave).filter(z => !beforeNow.has(z));
   const lostSoon = lostZonesAt(wave + 1).filter(z => !beforeSoon.has(z) && !lostNow.includes(z));
@@ -1572,7 +1852,7 @@ function removePathAfter(index) {
   } else if (removedSegs > 0) {
     text = `已删除 ${removedSegs} 段，返还能量（塔转入休眠，开荒保持）`;
   } else {
-    text = '该节点之后没有可删除的路径';
+    text = '没有可回撤的线段';
   }
   setStatus(text);
   refreshUI();
@@ -1613,22 +1893,28 @@ function applyRingLoss() {
   return text;
 }
 
-function awardNewSpawnBonuses() {
-  for (const sid of spawnIds) {
-    if (!path.includes(sid) || everConnected.has(sid)) continue;
-    everConnected.add(sid);
-    const s = byId[sid], bonus = SPAWN_BONUS[s.zone];
-    gold += bonus;
-    floats.push({ x: s.x, y: s.y - 28, text: `+${bonus} 开拓奖金`, color: ['#5dade2', '#d4ac0d', '#e74c3c'][s.zone], life: 70 });
-  }
+function recordConnectedSpawns() {
+  for (const sid of activatedSpawns()) everConnected.add(sid);
+}
+
+function pendingSpawnBounty(sid) {
+  return bountyDeployed.has(sid) ? 0 : SPAWN_BONUS[byId[sid].zone];
+}
+
+function waveRouteProblem() {
+  if (drawing) return '请松手确认正在绘制的路线';
+  if (draft) return '草稿未接到出生点，请继续画线或右键清除草稿';
+  if (byId[path.at(-1)]?.kind !== 'spawn') return '请把正式路线接到出生点';
+  return '';
 }
 
 function startWave() {
-  // 兼容旧版无 UI 验收直接调用 startWave；真实标题层没有可见开波入口。
-  if (phase === PHASE.TITLE) phase = PHASE.PREP;
-  if (phase !== PHASE.PREP) return;
-  if (draft) { setStatus('⚠ 路径尚未终止于出生点：请从末端继续延伸，或右键清除草稿后再开波'); return; }
-  closeMenu(); closeShop(); drawing = null;
+  // 标题阶段的直接调用供旧验收使用，同样要求合法终点。
+  if (phase !== PHASE.PREP && phase !== PHASE.TITLE) return;
+  const problem = waveRouteProblem();
+  if (problem) { setStatus(problem); return; }
+  prevRoute = path.slice();   // v7.6.0：锁定本波路线，开波后下一个 PREP 作为「上一波」虚影
+  closeMenu(); closeShop(); drawing = null; bossPreviewId = null;
   const wgc = gHookAdd('waveGoldCost');
   if (wgc > 0) {
     gold = Math.max(0, gold - wgc);
@@ -1639,7 +1925,13 @@ function startWave() {
   firstKillThisWave = false;
   firstKillTowerId = null;
   burning = [];   // v6.13.0：上一波残留的燃地不带进新一波
-  for (const n of nodes) if (n.kind === 'tower') { n.openingShotsUsed = 0; n.burstShotsUsed = 0; n.firstBuckleUsed = false; }
+  for (const n of nodes) if (n.kind === 'tower') {
+    n.openingShotsUsed = 0;
+    n.burstShotsUsed = 0;
+    n.firstBuckleUsed = false;
+    n.hunt = null;
+    n.fireIgnited = false;
+  }
   applyMirrorAtWaveStart();
   queue = []; spawnTimer = 0;
   const ringLossText = applyRingLoss();
@@ -1654,22 +1946,32 @@ function startWave() {
     }
   }
   waveHpMul = Math.max(1, pendingMalus) * ringLostHpMul;
-  const comp = waveComposition(wave);
+  const comp = waveOrders(wave);
+  recordConnectedSpawns();
   for (const sid of activatedSpawns()) {
-    comp.forEach((type, i) => queue.push({ type, sid, delay: 30 + i * 50 }));
+    if (!comp.length) continue;
+    const bounty = pendingSpawnBounty(sid);
+    const share = Math.floor(bounty / comp.length);
+    const remainder = bounty % comp.length;
+    comp.forEach(([type, delay], i) => queue.push({ type, sid, delay, bounty: share + (i < remainder ? 1 : 0) }));
+    bountyDeployed.add(sid);
   }
   if (isBossWave(wave)) {
     const bid = bossSpawnId();
-    if (bid !== null) queue.push({ type: 'boss', sid: bid, delay: 90 });
+    if (bid !== null) queue.push({ type: 'boss', sid: bid, delay: DATA.waveCurve.bossDelay[wave] ?? 90 });
     else setStatus('没有激活的出生点：Boss 未现身，本波无收入');
   }
+  // 清波等待最后一只排队的怪，Boss 可能比随行小怪先出场。
+  queue.sort((a, b) => a.delay - b.delay);
   // v6.7.10 试玩导出：记录本波开波快照；finishWave/结算时补齐结果
   if (runLog) {
     runLog.currentWave = {
       wave, hpBefore: baseHP, goldBefore: gold, energyBefore: energy, killsBefore: kills,
       queue: queue.length, spawns: activatedSpawns().length,
       towers: activeTowers().length, segments: Math.max(0, path.length - 1),
-      startedAt: Date.now(),
+      startedAt: Date.now(), route: path.slice(), roleTriggers: {},
+      bossSpawnId: queue.find(order => order.type === 'boss')?.sid ?? null, leaks: [],
+      bountyOffered: queue.reduce((sum, order) => sum + (order.bounty ?? 0), 0), bountyEarned: 0,
     };
   }
   // v6.8.2：pendingMalus 不再只来自任务失败（加注也走这里），文案按实际倍率生成
@@ -1678,6 +1980,8 @@ function startWave() {
   else if (queue.some(q => q.type === 'boss')) setStatus(`第 ${wave} 波：Boss 逼近你的最前沿！${malusTxt}`);
   else if (queue.length) setStatus(`第 ${wave} 波来袭！${malusTxt}`);
   pendingMalus = 0;
+  showBanner('第 ' + wave + ' 波', queue.some(q => q.type === 'boss') ? 'Boss 来袭' : '');
+  duckMusic(true);
   phase = PHASE.WAVE;
   refreshUI();
 }
@@ -1691,7 +1995,7 @@ function bossSpawnId() {
   return best;
 }
 
-function spawnMonster(type, sid) {
+function spawnMonster(type, sid, bounty = 0) {
   const tpl = MON[type];
   const idx = path.indexOf(sid);
   const routeIds = path.slice(0, idx + 1).reverse();
@@ -1701,27 +2005,29 @@ function spawnMonster(type, sid) {
   // v6.7 跳环税：只加血。Boss 按 bossMul（默认 0.5）衰减税额，避免 W12 外环 Boss 被抬得过狠。
   const taxPart = skipTaxMul(z) - 1;
   const taxMul = 1 + taxPart * (boss ? (SKIP().bossMul != null ? SKIP().bossMul : 0.5) : 1);
-  const hp = tpl.hp * hpScale(wave) * ZONES[z].hpMul * waveHpMul * taxMul;
+  const scale = (boss ? DATA.waveCurve.bossHp[wave] : undefined) ?? DATA.waveCurve.hp[wave - 1];
+  const hp = tpl.hp * scale * ZONES[z].hpMul * waveHpMul * taxMul * (DATA.waveCurve.hpByType[wave]?.[type] ?? 1);
   monsters.push({
     x: byId[sid].x, y: byId[sid].y, type, boss,
     hp, maxHp: hp,
     speed: tpl.speed, r: tpl.r, color: tpl.color,
-    reward: Math.round(tpl.reward * ZONES[z].goldMul), tags: (tpl.tags || []).slice(),
+    reward: Math.round(tpl.reward * ZONES[z].goldMul), tags: (tpl.tags || []).slice(), bounty,
     arrivalDmg: boss ? 60 : 0,
-    route, ri: 0, slowed: 0, slowFactor: 0, revealed: 0, alive: true,
+    route, routeIds, ri: 0, slowed: 0, slowFactor: 0, revealed: 0, alive: true,
   });
   if (boss) playSound('boss');
 }
 
 function spawnMini(m) {
   const tpl = MON.mini;
+  const hp = tpl.hp * (DATA.waveCurve.hpByType[wave]?.mini ?? 1);
   for (let k = 0; k < 2; k++) {
     monsters.push({
       x: m.x + (rnd() - 0.5) * 14, y: m.y + (rnd() - 0.5) * 14,
       type: 'mini', boss: false,
-      hp: tpl.hp, maxHp: tpl.hp, speed: tpl.speed, r: tpl.r, color: tpl.color,
+      hp, maxHp: hp, speed: tpl.speed, r: tpl.r, color: tpl.color,
       reward: tpl.reward, tags: (tpl.tags || []).slice(), arrivalDmg: 0,
-      route: m.route, ri: m.ri, slowed: 0, slowFactor: 0, revealed: 0, alive: true,
+      route: m.route, routeIds: m.routeIds, ri: m.ri, slowed: 0, slowFactor: 0, revealed: 0, alive: true,
     });
   }
 }
@@ -1747,36 +2053,80 @@ function updateFx() {
       } else { p.x += (dx / dd) * 6; p.y += (dy / dd) * 6; }
       continue;
     }
-    // v6.12.2：爆破塔只有一种弹——爆炸弹。目标可以是怪，也可以是锁塔，
-    // 落点一律走 explode()：对怪结算溅射伤害，对锁塔结算开荒冲击，两者同时发生。
-    if (p.kind === 'blast') {
-      const dest = p.node || p.tgt;
-      const gone = p.node ? !p.node.locked : !p.tgt.alive;
-      const tx = dest.x - p.x, ty = dest.y - p.y, td = Math.hypot(tx, ty);
-      if (td < 6 || gone) { explode(p.x, p.y, p); p.dead = true; continue; }
-      p.x += (tx / td) * 5; p.y += (ty / td) * 5;
-      continue;
-    }
     if (!p.tgt.alive) { p.dead = true; continue; }
     const dx = p.tgt.x - p.x, dy = p.tgt.y - p.y, dd = Math.hypot(dx, dy);
     if (dd < 9) {
-      // v6.13.0 穿透目标要在主目标死亡引发分裂之前锁定，避免把刚裂出来的小怪也算作“身后”
-      const sec = pierceSecondary(p);
-      p.tgt.hp -= p.dmg; p.dead = true;
-      revealByBuckle(p.tgt, p.hooks);
-      applyPoison(p.tgt);
-      applyVenom(p.tgt, p.hooks);
-      if (p.tgt.hp <= 0) killMonster(p.tgt, p.src);
-      if (sec) {
-        sec.hp -= Math.round(damageForTarget(p.rawDmg, p.hooks, sec, p.openMul) * gHook('pierceDmgMul'));
-        effects.push({ x1: p.tgt.x, y1: p.tgt.y, x2: sec.x, y2: sec.y, life: 10, color: '#aed6f1' });
-        if (sec.hp <= 0) killMonster(sec, p.src);
-      }
-    } else { p.x += (dx / dd) * 6; p.y += (dy / dd) * 6; }
+      hitArrow(p, dx, dy);
+      p.dead = true;
+    } else {
+      p.dx = dx; p.dy = dy;
+      p.x += (dx / dd) * 6; p.y += (dy / dd) * 6;
+    }
   }
   projectiles = projectiles.filter(p => !p.dead);
   effects = effects.filter(e => --e.life > 0);
   floats = floats.filter(f => --f.life > 0);
+}
+
+function hitArrow(p, dx, dy) {
+  const target = p.tgt, source = byId[p.src];
+  const main = p.main && source && path.includes(source.id) && !isSacrificeNode(source);
+  const roleMul = !main ? 1 : roleId === 'hunt' ? huntHit(source, target, p.endShot)
+    : roleId === 'pierce' ? ROLES.pierce.damage : 1;
+  const pierce = main && roleId === 'pierce';
+  const canFold = pierce && hasGlobal('v7_p_turn');
+  const cornerMul = main && gHookAdd('cornerShot');
+  const bends = canFold || cornerMul ? arrowBends(source) : [];
+  const straight = pierce && shotRayTarget(p, target, p.dx ?? dx, p.dy ?? dy, [target], gHookAdd('pierceAngleDeg'));
+  const folded = !straight && canFold && foldedTarget(p, bends);
+  const second = straight ? straight.target : folded?.target;
+  const thirdMul = gHookAdd('pierceThird');
+  const third = straight && thirdMul && shotRayTarget(p, straight.axisAtCenter, straight.dx, straight.dy, [target, second]);
+  const cornerShot = cornerMul && bends.some(bend => bendSide(target, bend)) ? cornerMul : 1;
+  const opening = p.openMul * roleMul;
+  const reentry = main ? reentryMultiplier(target, p.src) : 1;
+  const damage = main && roleId !== 'blast'
+    ? damageForTarget(p.rawDmg, p.hooks, target, opening * cornerShot * reentry)
+    : Math.round(p.dmg * cornerShot * reentry);
+  if (cornerShot !== 1) {
+    recordRoleTrigger('cornerShotHits');
+    combatCue(source, target, '拐点前哨', '#f5bd74');
+  }
+  const fireBonus = main && roleId === 'blast' && p.hooks?.fireArrowBonus
+    && burning.some(fire => fire.until > spawnTimer && withinCircle(target, fire, fire.r))
+    ? Math.round(damage * p.hooks.fireArrowBonus) : 0;
+  if (fireBonus > 0) {
+    recordRoleTrigger('fireArrowHits');
+    recordRoleTrigger('fireArrowDamage', fireBonus);
+    if (target.boss) recordRoleTrigger('fireArrowBossDamage', fireBonus);
+    floats.push({ x: target.x, y: target.y - 28, text: `集火 +${fireBonus}`, color: '#ffd29a', life: 32 });
+  }
+  target.hp -= damage + fireBonus;
+  const secondaryMul = ROLES.pierce.secondary + (target.hp > 0 ? gHookAdd('pierceGuard') : 0);
+  revealByBuckle(target, p.hooks);
+  applyPoison(target);
+  applyVenom(target, p.hooks);
+  if (target.hp <= 0) killMonster(target, p.src);
+  if (second) {
+    recordRoleTrigger(straight ? 'pierceHits' : 'foldedHits');
+    second.hp -= damageForTarget(p.rawDmg, p.hooks, second, opening * secondaryMul);
+    if (straight) {
+      const end = third?.hit ?? straight.hit;
+      effects.push({ x1: target.x, y1: target.y, x2: end.x, y2: end.y, life: 12, color: '#8ee9ff' });
+      pierceImpact(straight.hit, '贯穿');
+    } else {
+      const { corner } = folded;
+      effects.push({ x1: target.x, y1: target.y, x2: corner.x, y2: corner.y, life: 12, color: '#f5bd74' });
+      combatCue(corner, second, '折射', '#f5bd74');
+    }
+    if (second.hp <= 0) killMonster(second, p.src);
+  }
+  if (third) {
+    recordRoleTrigger('deepHits');
+    third.target.hp -= damageForTarget(p.rawDmg, p.hooks, third.target, opening * thirdMul);
+    pierceImpact(third.hit, '纵深贯射');
+    if (third.target.hp <= 0) killMonster(third.target, p.src);
+  }
 }
 
 // v6.12.1 爆破开荒：爆炸范围内的未开荒塔同时掉开荒进度，与对怪伤害同基数
@@ -1796,23 +2146,28 @@ function blastReclaim(x, y, radius, dmg) {
 
 function explode(x, y, projectile) {
   effects.push({ boom: true, x, y, life: 12, r: projectile.splash });
-  // v6.13.0 燃地：爆炸落点留一块燃烧地面。同一座塔最多 1 块——重复命中只把旧块搬到新落点并刷新时长，
-  // 不叠伤害；共振尖塔的小爆炸是内联循环，不经这里，所以不会二次产燃地。
-  if (hasGlobal('g_ember')) {
-    const zone = {
-      x, y, r: projectile.splash, dps: gHook('emberDps'),
-      until: spawnTimer + gHook('emberDur'), src: projectile.src != null ? projectile.src : null,
+  const role = ROLES.blast;
+  const specialized = roleId === 'blast';
+  if (specialized && projectile.src != null) {
+    const at = burning.findIndex(b => b.src === projectile.src);
+    const last = burning[at];
+    const refreshed = last?.base && last.until > spawnTimer;
+    const fire = {
+      x, y, r: projectile.splash,
+      dps: role.dps + (refreshed ? gHookAdd('fireRefresh') : 0),
+      until: spawnTimer + (gHookAdd('fireDuration') || role.duration),
+      src: projectile.src, base: true,
     };
-    const at = burning.findIndex(b => b.src === zone.src);
-    if (at >= 0) burning[at] = zone; else burning.push(zone);
+    if (at >= 0) burning[at] = fire; else burning.push(fire);
   }
   blastReclaim(x, y, projectile.splash, projectile.baseDmg);
+  const damage = projectile.baseDmg * (specialized ? role.damage : 1);
   let hits = 0;
   for (const m of monsters) {
     if (!m.alive) continue;
     if (Math.hypot(m.x - x, m.y - y) <= projectile.splash) {
       hits++;
-      m.hp -= damageForTarget(projectile.baseDmg, projectile.hooks, m, projectile.openingMul);
+      m.hp -= damageForTarget(damage, projectile.hooks, m, (projectile.openingMul ?? 1) * reentryMultiplier(m, projectile.src));
       revealByBuckle(m, projectile.hooks);
       applyPoison(m);
       applyVenom(m, projectile.hooks);
@@ -1826,7 +2181,7 @@ function explode(x, y, projectile) {
     for (const m of monsters) {
       if (!m.alive) continue;
       if (Math.hypot(m.x - x, m.y - y) <= r2) {
-        m.hp -= damageForTarget(Math.round(projectile.baseDmg * gHook('chainDmgMul')), projectile.hooks, m);
+        m.hp -= damageForTarget(Math.round(damage * gHook('chainDmgMul')), projectile.hooks, m);
         applyPoison(m);
         applyVenom(m, projectile.hooks);
         if (m.hp <= 0) killMonster(m, projectile.src);
@@ -1842,6 +2197,7 @@ function explode(x, y, projectile) {
 function killMonster(m, srcId) {
   if (!m.alive) return;
   m.alive = false; kills++;
+  if (m.boss && wave === MAXWAVE) finalBoss = 'defeated';
   let fbMul = 1;
   let fbText = '';
   if (hasGlobal('g_firstblood') && !m.boss) {
@@ -1863,6 +2219,11 @@ function killMonster(m, srcId) {
     }
   }
   floats.push({ x: m.x, y: m.y - 16, text: `+${g}${fbText}${bonus ? ` 卡扣+${bonus}` : ''}`, color: '#f1c40f', life: 45 });
+  if (m.bounty > 0) {
+    gold += m.bounty;
+    if (runLog?.currentWave) runLog.currentWave.bountyEarned += m.bounty;
+    floats.push({ x: m.x, y: m.y - 30, text: `+${m.bounty} 开拓赏金`, color: '#f9e79f', life: 55 });
+  }
   playSound('death');
   if (m.type === 'splitter') spawnMini(m);
 }
@@ -1913,9 +2274,7 @@ function adjacentCooldownMul(n) {
 }
 
 function splashRadius(n) {
-  // v6.8.0 火力·扩爆（支持件，requiresAny g_barrage）：半径 +20%
-  // v6.13.0 余震卡扣退役后，半径只剩这一条全局来源
-  return Math.round(TOWER.blast.splash * gHook('blastSplashRadiusMul'));
+  return towerRangePx(n);
 }
 
 function executeDmgMul(m) {
@@ -1941,29 +2300,246 @@ function damageForTarget(baseDmg, hooks, m, openingMul = 1) {
     * executeDmgMul(m) * buckleExecuteMul(hooks, m) * slowedMul);
 }
 
-// v6.13.0 穿甲弹头：命中主目标后，沿「塔→主目标」射线，在身后半径内找最近的 1 个敌人补 50%。
-// 每发只追加一次；二次目标按自己身上的条件重算伤害（不继承点杀矩阵的连击层数）。
-function pierceSecondary(p) {
-  if (!p || !p.pierce || !hasGlobal('g_pierce')) return null;
-  const src = byId[p.src], tgt = p.tgt;
-  if (!src || !tgt) return null;
-  const ax = tgt.x - src.x, ay = tgt.y - src.y;
-  const len = Math.hypot(ax, ay);
-  if (len < 1e-6) return null;
-  const ux = ax / len, uy = ay / len;
-  const rad = gHook('pierceRadius');
-  let best = null, bestD = 1e9;
+function withinCircle(point, center, range) {
+  return Math.hypot(point.x - center.x, point.y - center.y) <= range;
+}
+
+function routeTurn(route, i) {
+  const a = route[i - 1], b = route[i], c = route[i + 1];
+  if (!a || !b || !c) return false;
+  const ax = b.x - a.x, ay = b.y - a.y, bx = c.x - b.x, by = c.y - b.y;
+  const length = Math.hypot(ax, ay) * Math.hypot(bx, by);
+  return length > 0 && (ax * bx + ay * by) <= TURN_MIN_COS * length;
+}
+
+function arrowBends(tower, route = path.map(id => byId[id])) {
+  const index = route.indexOf(tower);
+  if (index < 0) return [];
+  const range = towerRangePx(tower);
+  const bends = [];
+  for (let i = Math.max(1, index - 1); i <= Math.min(route.length - 2, index + 1); i++) {
+    if (!routeTurn(route, i)) continue;
+    const [a, corner, b] = route.slice(i - 1, i + 2);
+    const first = clipRouteSegment(a, corner, tower, range);
+    const second = clipRouteSegment(corner, b, tower, range);
+    if (first && second) bends.push({ a, corner, b, range, first, second, tower });
+  }
+  return bends;
+}
+
+function bendSide(monster, bend) {
+  if (!monster.routeIds || !withinCircle(monster, bend.tower, bend.range)) return 0;
+  const from = monster.routeIds[monster.ri], to = monster.routeIds[monster.ri + 1];
+  const { a, corner, b } = bend;
+  if ((from === a.id && to === corner.id) || (to === a.id && from === corner.id)) return 1;
+  if ((from === b.id && to === corner.id) || (to === b.id && from === corner.id)) return -1;
+  return 0;
+}
+
+function shotRayTarget(p, origin, dx, dy, except, halfAngleDeg = 0) {
+  const length = Math.hypot(dx, dy);
+  if (!length) return null;
+  const ux = dx / length, uy = dy / length;
+  const limit = gHookAdd('pierceRange') || ROLES.pierce.range;
+  const halfAngle = halfAngleDeg * Math.PI / 180;
+  let best = null, nearest = Infinity;
   for (const m of monsters) {
-    if (!m.alive || m === tgt) continue;
-    // 穿透沿用箭塔的索敌规则：未显形的隐身怪不会被身后的弹带走
-    if (!visibleToTower(m, 'arrow', src)) continue;
-    const dx = m.x - tgt.x, dy = m.y - tgt.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist > rad) continue;
-    if (dx * ux + dy * uy <= 0) continue;   // 只打主目标身后（射线更远的一侧）
-    if (dist < bestD) { bestD = dist; best = m; }
+    if (!m.alive || except.includes(m) || !visibleToTower(m, 'arrow', byId[p.src])) continue;
+    const x = m.x - origin.x, y = m.y - origin.y;
+    const along = x * ux + y * uy, across = y * ux - x * uy;
+    if (along <= 0) continue;
+    const offset = halfAngle && Math.abs(across) > m.r
+      ? Math.max(-halfAngle, Math.min(halfAngle, Math.atan2(across, along))) : 0;
+    const rayX = ux * Math.cos(offset) - uy * Math.sin(offset);
+    const rayY = uy * Math.cos(offset) + ux * Math.sin(offset);
+    const forward = x * rayX + y * rayY, lateral = y * rayX - x * rayY;
+    if (Math.abs(lateral) > m.r) continue;
+    const entry = Math.max(0, forward - Math.sqrt(m.r ** 2 - lateral ** 2));
+    if (entry > limit || entry >= nearest) continue;
+    nearest = entry;
+    const point = distance => ({ x: origin.x + rayX * distance, y: origin.y + rayY * distance });
+    best = { target: m, hit: point(entry), axisAtCenter: point(forward), dx: rayX, dy: rayY };
   }
   return best;
+}
+
+function foldedTarget(p, bends) {
+  let best = null, nearest = Infinity;
+  for (const bend of bends) {
+    const side = bendSide(p.tgt, bend);
+    if (!side) continue;
+    const corner = bend.corner;
+    const first = Math.hypot(p.tgt.x - corner.x, p.tgt.y - corner.y);
+    for (const m of monsters) {
+      if (!m.alive || m === p.tgt || !visibleToTower(m, 'arrow', bend.tower) || bendSide(m, bend) !== -side) continue;
+      const distance = first + Math.hypot(m.x - corner.x, m.y - corner.y);
+      if (distance < nearest) { nearest = distance; best = { target: m, corner }; }
+    }
+  }
+  return best;
+}
+
+function huntTimeout() { return gHookAdd('huntTimeout') || ROLES.hunt.timeout; }
+function activeHunt(n, m) {
+  return !!n.hunt && n.hunt.target === m && spawnTimer - n.hunt.frame < huntTimeout();
+}
+
+function huntHit(n, m, endShot) {
+  const role = ROLES.hunt;
+  const previous = activeHunt(n, m) ? n.hunt.stacks : -1;
+  let stacks = Math.min(previous + 1, role.maxStacks);
+  const relay = m.huntRelay;
+  if (relay && relay.until > spawnTimer && path.indexOf(n.id) < path.indexOf(relay.source.id)
+    && !withinCircle(m, relay.source, relay.range) && !m.huntReceivers?.has(n.id) && relay.stacks > stacks) {
+    stacks = relay.stacks;
+    (m.huntReceivers ??= new Set()).add(n.id);
+    m.huntRelay = null;
+    recordRoleTrigger('huntHandoffs');
+    combatCue(n, m, '接猎', '#c9a7ff');
+  }
+  let bonus = 1;
+  const cross = gHookAdd('huntCross');
+  if (cross && previous >= 2 && withinCircle(m, n, towerRangePx(n))
+    && activeTowers().some(other => other !== n && other.ttype === 'arrow' && activeHunt(other, m)
+      && other.hunt.stacks >= 2 && withinCircle(m, other, towerRangePx(other)))) bonus *= cross;
+  if (stacks >= 2 && endShot) bonus *= gHookAdd('huntExit') || 1;
+  const release = previous === role.maxStacks && gHookAdd('huntRelease');
+  const bonusAtFull = stacks === role.maxStacks ? gHookAdd('huntFull') : 0;
+  if (stacks === role.maxStacks) recordRoleTrigger('huntFullHits');
+  n.hunt = { target: m, frame: spawnTimer, stacks: release ? 0 : stacks };
+  if (stacks > 0) {
+    recordRoleTrigger('huntStackHits');
+    combatCue(n, m, release ? '放弦' : '追猎 ' + stacks, '#c9a7ff');
+  }
+  return (role.damage + role.perStack * stacks + bonusAtFull) * bonus * (release || 1);
+}
+
+function distanceToExit(m, tower, range, limit) {
+  let x = m.x, y = m.y, traveled = 0;
+  for (let i = m.ri + 1; i < m.route.length && traveled <= limit; i++) {
+    const to = m.route[i], dx = to.x - x, dy = to.y - y, length = Math.hypot(dx, dy);
+    if (!length) continue;
+    if (!withinCircle(to, tower, range)) {
+      const offset = (x - tower.x) * dx / length + (y - tower.y) * dy / length;
+      const distanceSq = (x - tower.x) ** 2 + (y - tower.y) ** 2;
+      return traveled - offset + Math.sqrt(Math.max(0, offset ** 2 + range ** 2 - distanceSq));
+    }
+    traveled += length;
+    x = to.x; y = to.y;
+  }
+  return Infinity;
+}
+
+function recordRoleTrigger(key, amount = 1) {
+  const counters = runLog?.currentWave?.roleTriggers;
+  if (counters) counters[key] = (counters[key] || 0) + amount;
+}
+
+function combatCue(source, target, label, color) {
+  effects.push({ x1: source.x, y1: source.y, x2: target.x, y2: target.y, life: 12, color });
+  floats.push({ x: target.x, y: target.y - 18, text: label, color, life: 32 });
+}
+
+function pierceImpact(hit, label) {
+  effects.push({ impact: true, x: hit.x, y: hit.y, life: 12 });
+  floats.push({ x: hit.x, y: hit.y - 18, text: label, color: '#8ee9ff', life: 32 });
+}
+
+function reentryMultiplier(m, sourceId) {
+  const state = m.reentry?.get(sourceId);
+  if (!state || state.used || !(spawnTimer < state.until)) return 1;
+  state.used = true;
+  recordRoleTrigger('reentryHits');
+  return gHookAdd('reentryBonus') || 1;
+}
+
+function updateRangeTransitions(m, before, towers) {
+  const relay = gHookAdd('huntRelay');
+  const reentry = gHookAdd('reentryBonus');
+  let departing = null;
+  for (const { n, range, order } of towers) {
+    const inside = withinCircle(m, n, range), wasInside = withinCircle(before, n, range);
+    if (relay && n.ttype === 'arrow' && wasInside && !inside && activeHunt(n, m) && n.hunt.stacks > 0) {
+      if (!departing || order < departing.order) departing = { source: n, range, order, stacks: Math.min(relay, n.hunt.stacks), until: spawnTimer + huntTimeout() };
+      n.hunt = null;
+    }
+    if (!reentry || inside === wasInside) continue;
+    if (!m.reentry) m.reentry = new Map();
+    const state = m.reentry.get(n.id) || { used: false };
+    if (wasInside) { state.away = spawnTimer; state.until = 0; }
+    else if (state.away != null && spawnTimer - state.away >= gHookAdd('reentryAway')) {
+      state.until = spawnTimer + gHookAdd('reentryWindow');
+    }
+    m.reentry.set(n.id, state);
+  }
+  if (departing) m.huntRelay = departing;
+}
+
+function applyFire(m, before, towers, heat) {
+  const role = ROLES.blast;
+  const carry = gHookAdd('fireCarry');
+  const extend = gHookAdd('fireExtend');
+  const ignite = gHookAdd('fireIgnite');
+  if (extend || ignite) {
+    let source = null;
+    for (const fire of burning) {
+      if (!fire.base || !withinCircle(before, fire, fire.r) || withinCircle(m, fire, fire.r)) continue;
+      if (!source || path.indexOf(fire.src) < path.indexOf(source.src)) source = fire;
+    }
+    if (source) m.fireRelay = { order: path.indexOf(source.src), until: spawnTimer + role.handoff };
+    if (m.fireRelay && m.fireRelay.until >= spawnTimer) {
+      for (const { n, range, order } of towers) {
+        if (n.ttype !== 'blast' || order >= m.fireRelay.order || !withinCircle(m, n, range)) continue;
+        const fire = burning.find(b => b.src === n.id);
+        if (fire ? !(extend && fire.base && !fire.extended) : !(ignite && !n.fireIgnited)) continue;
+        if (fire) { fire.until += extend; fire.extended = true; }
+        else {
+          n.fireIgnited = true;
+          burning.push({ x: n.x, y: n.y, r: range, dps: role.dps, until: spawnTimer + ignite, src: n.id, base: false });
+        }
+        recordRoleTrigger(fire ? 'fireExtensions' : 'fireIgnitions');
+        combatCue(m, n, fire ? '续火' : '引火', '#f5a66b');
+        m.fireRelay = null;
+        break;
+      }
+    }
+  }
+  let strongest = 0, wasInside = false;
+  const core = gHookAdd('fireCore');
+  for (const fire of burning) {
+    if (carry && withinCircle(before, fire, fire.r)) wasInside = true;
+    if (!withinCircle(m, fire, fire.r)) continue;
+    const extra = fire.base && core && withinCircle(m, fire, fire.r / 2) ? core : 0;
+    strongest = Math.max(strongest, fire.dps + extra);
+  }
+  if (strongest) {
+    m.emberUntil = 0;
+    recordRoleTrigger('fireEnemyFrames');
+    if (heat) {
+      const step = heat.fireHeatStepFrames;
+      const previous = m.fireHeatFrames || 0;
+      m.fireHeatFrames = Math.min(previous + 1, step * heat.fireHeatMaxTier);
+      m.lastFireFrame = spawnTimer;
+      const tier = Math.floor(m.fireHeatFrames / step);
+      if (tier > Math.floor(previous / step)) {
+        recordRoleTrigger('fireHeatSteps');
+        floats.push({ x: m.x, y: m.y - 28, text: `升温 ${tier}/${heat.fireHeatMaxTier}`, color: '#f5a66b', life: 36 });
+      }
+      if (tier > 0) {
+        const bonus = strongest * tier * heat.fireHeatStepBonus;
+        strongest += bonus;
+        recordRoleTrigger('fireHeatDamage', bonus / 60);
+        if (m.boss) recordRoleTrigger('fireHeatBossDamage', bonus / 60);
+      }
+    }
+  }
+  else {
+    if (wasInside) m.emberUntil = spawnTimer + carry;
+    if (heat && m.fireHeatFrames && spawnTimer - m.lastFireFrame > heat.fireHeatGapFrames) m.fireHeatFrames = 0;
+  }
+  if (!strongest && m.emberUntil > spawnTimer) strongest = role.dps;
+  m.hp -= strongest / 60;
+  if (m.hp <= 0) killMonster(m);
 }
 
 function revealBySlow(m) { m.revealed = 180; }
@@ -1977,6 +2553,7 @@ function revealByBuckle(m, hooks) {
 }
 
 function arriveMonster(m) {
+  if (m.boss && wave === MAXWAVE) finalBoss = 'escaped';
   const L = DATA.leak || {};
   const maxHp = baseMaxHp != null ? baseMaxHp : (DATA.baseMaxHp || 100);   // v6.4：用可变上限
   // v6.2：漏怪扣血与怪物当前血量脱钩，改由怪物档位取系数×基地最大生命
@@ -1988,18 +2565,31 @@ function arriveMonster(m) {
   if (hasGlobal('g_thorns')) dmg = Math.max(1, Math.round(dmg * gHook('leakReduceMul')));
   baseHP -= dmg;
   enemyLeakDamage += dmg;
+  runLog?.currentWave?.leaks.push({
+    type: m.type, damage: dmg, hp: Math.ceil(m.hp), spawnId: m.routeIds?.[0] ?? null, bounty: m.bounty ?? 0,
+  });
   const pen = ECO.gildedPenaltyGold != null ? ECO.gildedPenaltyGold : 30;
   if (m.type === 'gilded') gold = Math.max(0, gold - pen);
   m.alive = false;
   floats.push({ x: m.x, y: m.y - 30, text: m.type === 'gilded' ? `-${dmg} 基地 · -${pen} 金` : `-${dmg}`, color: '#e74c3c', life: 50 });
   playSound('hit');
+  flashDamage(dmg);
   if (baseHP <= 0) { baseHP = 0; phase = PHASE.OVER; setStatus('基地被摧毁…'); showRestart(true); showResult('OVER'); }
 }
 
 function updateWave() {
   if (paused || phase !== PHASE.WAVE) return;
   spawnTimer++;
-  for (const q of queue) if (q.delay === spawnTimer) spawnMonster(q.type, q.sid);
+  for (const q of queue) if (q.delay === spawnTimer) spawnMonster(q.type, q.sid, q.bounty);
+  burning = burning.filter(b => b.until > spawnTimer && path.includes(b.src) && !isSacrificeNode(byId[b.src]));
+  const trackRanges = hasGlobal('v7_s_reentry') || hasGlobal('v7_h_relay')
+    || hasGlobal('v7_b_step') || hasGlobal('v7_b_spread');
+  const towers = trackRanges
+    ? activeTowers().filter(n => n.ttype !== 'slow')
+      .map(n => ({ n, range: towerRangePx(n), order: path.indexOf(n.id) }))
+      .sort((a, b) => b.order - a.order)
+    : [];
+  const heat = roleId === 'blast' && hasGlobal('v7_b_heat') ? relicDef('v7_b_heat').hooks : null;
 
   for (const m of monsters) {
     if (!m.alive) continue;
@@ -2025,23 +2615,14 @@ function updateWave() {
       arriveMonster(m);
       continue;
     }
+    const previous = { x: m.x, y: m.y };
     const dx = tgt.x - m.x, dy = tgt.y - m.y, dist = Math.hypot(dx, dy);
     if (dist < 4) m.ri++;
     else { const sp = ECO.monsterSpeedScale != null ? ECO.monsterSpeedScale : 1.8; m.x += (dx / dist) * m.speed * sp * f; m.y += (dy / dist) * m.speed * sp * f; }
+    if (trackRanges) updateRangeTransitions(m, previous, towers);
+    if (roleId === 'blast') applyFire(m, previous, towers, heat);
   }
   monsters = monsters.filter(m => m.alive);
-
-  // v6.13.0 燃地结算：按帧连续掉血；离开范围立刻停伤，快速穿过的怪只吃几跳。
-  // 与霜蚀/蚀刻分开结算（各自独立数组），不吃 dotDmgMul 之外的霜蚀层数。
-  if (burning && burning.length) {
-    burning = burning.filter(b => b.until > spawnTimer);
-    for (const b of burning) for (const m of monsters) {
-      if (!m.alive) continue;
-      if (Math.hypot(m.x - b.x, m.y - b.y) > b.r) continue;
-      m.hp -= b.dps / 60;
-      if (m.hp <= 0) killMonster(m);
-    }
-  }
 
   for (const n of nodes) {
     if (n.kind !== 'tower' || !path.includes(n.id)) continue;
@@ -2065,7 +2646,8 @@ function updateWave() {
       if (dd > range) continue;
       // v6.13.0 减速塔不再优先锁 Boss：Boss 免疫减速，原评分让它在 W6/W12 抢走小怪的目标，
       // 命中后不生效还要照扣冷却。现在优先已减速目标，Boss 排到最后（仅当射程内只剩它才开火）。
-      const score = (n.ttype === 'slow' && m.slowed > 0 ? -1000 : 0)
+      const rolePriority = n.ttype === 'arrow' && roleId === 'hunt' && activeHunt(n, m);
+      const score = (rolePriority ? -1e5 : 0) + (n.ttype === 'slow' && m.slowed > 0 ? -1000 : 0)
         + (n.ttype === 'slow' && m.boss ? 1e6 : 0) + dd;
       if (score < best) { best = score; target = m; }
     }
@@ -2090,10 +2672,12 @@ function updateWave() {
           const openMul = shot * charge * burst;
           // v6.13.1：主目标不吃惩罚；只有箭雨敕令的第二个目标按 50% 结算
           const shotDmg = tg === target ? dmg : Math.round(dmg * gHook('volleySecondMul'));
-          const dealt = Math.round(damageForTarget(shotDmg, bk, tg, openMul) * focusDmgMul(n, tg));
-          // v6.13.0 穿甲弹头要按「未吃连击加成」的基数结算第二目标，因此额外带上原始伤害与开火倍率；
-          // 只有主目标带 pierce（箭雨敕令的第二发不穿透，避免一发变成 4 个目标）
-          projectiles.push({ x: n.x, y: n.y, tgt: tg, dmg: dealt, rawDmg: shotDmg, openMul, pierce: tg === target, hooks: bk, color: '#85c1e9', kind: 'mon', src: n.id });
+          const main = tg === target;
+          const endShot = main && roleId === 'hunt' && hasGlobal('v7_h_exit')
+            && distanceToExit(tg, n, range, ROLES.hunt.endRange) <= ROLES.hunt.endRange;
+          const dealt = damageForTarget(shotDmg, bk, tg, openMul);
+          projectiles.push({ x: n.x, y: n.y, tgt: tg, dmg: dealt, rawDmg: shotDmg, openMul, main,
+            endShot, hooks: bk, color: '#85c1e9', kind: 'mon', src: n.id });
         }
       } else if (n.ttype === 'slow') {
         if (!target.boss) {
@@ -2111,7 +2695,7 @@ function updateWave() {
         const shot = takeOpeningShot(n, bk);
         const charge = takeIdleCharge(n, bk);
         const burst = takeBurstShot(n);
-        projectiles.push({ x: n.x, y: n.y, sx: n.x, sy: n.y, tgt: target, baseDmg: dmg, hooks: bk, openingMul: shot * charge * burst, splash: splashRadius(n), color: '#e59866', kind: 'blast', src: n.id });
+        explode(n.x, n.y, { baseDmg: dmg, hooks: bk, openingMul: shot * charge * burst, splash: range, src: n.id });
       }
     } else if (n.ttype === 'arrow' || n.ttype === 'blast') {
       // 空闲开荒：箭塔/爆破塔皆可射击锁塔（箭塔仍是主力）
@@ -2129,8 +2713,7 @@ function updateWave() {
         takeIdleCharge(n, bk);
         const recDmg = Math.round(selfDmg * recMul);
         if (n.ttype === 'blast') {
-          // v6.12.2：与打怪同一套爆炸弹；落点按溅射半径结算所有锁塔，范围内还有锁塔就继续开火
-          projectiles.push({ x: n.x, y: n.y, sx: n.x, sy: n.y, node: rn, baseDmg: recDmg, hooks: bk, openingMul: 1, splash: splashRadius(n), color: '#e59866', kind: 'blast', src: n.id });
+          explode(n.x, n.y, { baseDmg: recDmg, hooks: bk, openingMul: 1, splash: range, src: n.id });
         } else {
           projectiles.push({ x: n.x, y: n.y, node: rn, dmg: recDmg, color: '#7fb3d5', kind: 'node' });
         }
@@ -2161,6 +2744,7 @@ function flushWaveLog(reason = 'finish') {
 }
 
 function finishWave() {
+  burning = [];
   clearMirrors();
   // v6.6 余能折现：按本波结束时的存量能量结算（不含本波新发的 eGain，
   // 否则刚发的能量没机会被使用就被折现，玩家读不出"我留了能量"这个因果）
@@ -2205,7 +2789,16 @@ function finishWave() {
     }
   }
 
+  if (runLog?.currentWave) runLog.currentWave.questPassed = questOk;
   flushWaveLog('finish');
+  if (wave === MAXWAVE && finalBoss !== 'defeated') {
+    phase = PHASE.OVER;
+    setStatus('未击杀终局 Boss');
+    showRestart(true);
+    refreshUI();
+    showResult('OVER');
+    return;
+  }
   wave++;
   if (wave > MAXWAVE) {
     phase = PHASE.WIN;
@@ -2216,6 +2809,7 @@ function finishWave() {
     return;
   }
   phase = PHASE.PREP;
+  duckMusic(false);
   announcePrep();
   refreshUI();
 
@@ -2361,6 +2955,7 @@ function pickRelicByRarity(pool, usedFamilies) {
 
 // 获得一件全局遗物；家族满层时只接受更高档替换最低层，并退还该层基础价的 60%
 function acquireRelic(r) {
+  if (r.type !== 'global' || !relicAvailable(r)) return null;
   let refund = 0;
   if (r.family) {
     if (familyLayers(r.family) >= familyCap(r.family)) {
@@ -2465,17 +3060,15 @@ function openNextShop() {
 }
 
 // ===== 商店 =====
+function relicAvailable(r) {
+  if (r.role && r.role !== roleId) return false;
+  if (r.requiresAny && !r.requiresAny.some(hasGlobal)) return false;
+  if (r.family && !familyRoom(r)) return false;
+  if (r.type === 'global') return stackCount(r.id) < relicStackLimit(r);
+  return !ownedBuckles.some(b => b.defId === r.id);
+}
 function relicPool() {
-  const owned = new Set(ownedGlobals);
-  return RELICS.filter(r => {
-    // 支持件：没持有指定引擎时不进商店池
-    if (r.requiresAny && !r.requiresAny.some(id => owned.has(id))) return false;
-    // v6.12.0 家族满层后只有更高档能替换最低层
-    if (r.family && !familyRoom(r)) return false;
-    // 可叠件：没满层就继续留在池里；其余全局件买过即移出
-    if (r.type === 'global') return !owned.has(r.id) || stackCount(r.id) < relicStackLimit(r);
-    return !ownedBuckles.some(b => b.defId === r.id);
-  });
+  return RELICS.filter(relicAvailable);
 }
 // 互斥对冷却：拿到 A 后，同 pair 的 B 出现权重 ×mutexWeight（不消失，赌玩家忍不住）
 function mutexWeight(r) {
@@ -2497,14 +3090,14 @@ function weightedPick(pool, n) {
   }
   return out;
 }
-function pick3() { return weightedPick(relicPool(), 3); }
+function pick3() { return shopPicks('free'); }
 
 // v6.12.0 商店构成：
 //   付费店 4 档（情报 +1）；补给与遗物同池，每店最多 1 件；
 //   低波 = 3 全局 + 1 卡扣（有补给时 2 全局 + 1 卡扣 + 1 补给）；
 //   第 8 波起 = 全全局（有补给时 3 全局 + 1 补给）。
 //   每店同族最多 1 件；锁定商品占位保留，刷新只重掷未锁定格。
-function shopPicks(mode, intel) {
+function shopPicks(mode, intel, firstDisplay = false) {
   const free = mode === 'free';
   const withIntel = !free && (intel != null ? intel : intelShops > 0);
   const n = free ? 3 : DATA.shop.paidSlots + (withIntel ? DATA.shop.intelSlots : 0);
@@ -2537,7 +3130,8 @@ function shopPicks(mode, intel) {
   const have = t => picks.filter(r => r.type === t).length;
   const fill = (type, k) => {
     for (let i = 0; i < k; i++) {
-      const sub = relicPool().filter(r => (!type || r.type === type)
+      const allowRole = free && !picks.some(r => r.role);
+      const sub = pool.filter(r => (!type || r.type === type) && (allowRole || !r.role)
         && !picks.some(p => p.id === r.id)
         && (!r.family || !usedFamilies.has(r.family)));
       const got = pickRelicByRarity(sub, usedFamilies);
@@ -2548,32 +3142,20 @@ function shopPicks(mode, intel) {
   };
   if (free) fill(null, n - picks.length);
   else {
+    if (picks.length < n - Math.max(0, buckleSlots - have('buckle')) && !picks.some(r => r.role)) {
+      const dedicated = pool.filter(r => r.role === roleId);
+      const unseen = dedicated.filter(r => r.rarity === 'common' && !shownRoleCommons.has(r.id));
+      const required = firstDisplay && paidShopCount <= DATA.roleShop.commonByShop && unseen.length > 0;
+      const offer = required ? weightedPick(unseen, 1)[0]
+        : rnd() < DATA.roleShop.offerChance ? pickRelicByRarity(dedicated, usedFamilies) : null;
+      if (offer) picks.push(offer);
+    }
     const capacity = n - picks.length;
     const g = Math.min(capacity, Math.max(0, globalSlots - have('global')));
     const b = Math.min(capacity - g, Math.max(0, buckleSlots - have('buckle')));
     fill('global', g);
     fill('buckle', b);
     fill(null, n - picks.length);
-  }
-  if (!free) ensureEngineOffer(picks, n);
-  return picks;
-}
-// 前 3 个付费店至少出现 1 个机制引擎（不指定哪个）。支持件没引擎不进池。
-function ensureEngineOffer(picks, n) {
-  const want = n || DATA.shop.paidSlots;
-  if (paidShopCount > 3) return picks;
-  const hasEngine = ownedGlobals.some(id => { const r = relicDef(id); return r && r.engine; });
-  if (hasEngine || picks.some(r => r.engine)) return picks;
-  const used = new Set(picks.filter(p => p.family).map(p => p.family));
-  const cand = relicPool().filter(r => r.engine && !picks.some(p => p.id === r.id)
-    && (!r.family || !used.has(r.family)));
-  if (!cand.length) return picks;
-  const pick = cand[Math.floor(rnd() * cand.length)];
-  if (picks.length < want) { picks.push(pick); return picks; }
-  for (let i = picks.length - 1; i >= 0; i--) {
-    if (picks[i].type === 'global' && !lockedOffers.has(picks[i].id)) {
-      picks[i] = pick; break;
-    }
   }
   return picks;
 }
@@ -2644,11 +3226,31 @@ function renderShop() {
   const shop = currentShop;
   if (!shop) return;
   const free = shop.free;
-  const picks = shopPicks(shop.mode, shop.intel);
+  const picks = shopPicks(shop.mode, shop.intel, !shop.rerolls);
+  if (!free) for (const r of picks) {
+    if (r.role && r.rarity === 'common') shownRoleCommons.add(r.id);
+  }
   if (shop.log) shop.log.offers.push(...picks.map(r => r.id));
   const el = document.getElementById('shop');
   const cards = document.getElementById('shop-cards');
   document.getElementById('shop-title').textContent = shopTitleText();
+  const lastWave = runLog?.waves.at(-1);
+  const summary = document.getElementById('shop-wave-summary');
+  const notes = [];
+  if (lastWave?.wave === wave - 1) {
+    for (const [label, test] of [
+      ['Boss', m => m.type === 'boss'], ['失守流浪怪', m => m.type === 'wanderer'],
+      ['普通兵线', m => m.type !== 'boss' && m.type !== 'wanderer'],
+    ]) {
+      const leaks = lastWave.leaks.filter(test);
+      if (leaks.length) notes.push(`${label}漏 ${leaks.length} 只，基地 −${leaks.reduce((sum, m) => sum + m.damage, 0)} 血`);
+      if (label === 'Boss' && leaks.length) notes.push(`Boss 抵达时剩 ${leaks[0].hp} 血`);
+    }
+    if (lastWave.questPassed === false) notes.push('任务未完成，本波怪物生命 +20%');
+    if (lastWave.bountyOffered > 0) notes.push(`开拓赏金 ${lastWave.bountyEarned}/${lastWave.bountyOffered} 金`);
+  }
+  summary.textContent = notes.join(' · ');
+  summary.hidden = !notes.length;
   cards.innerHTML = '';
   if (!picks.length) {
     const p = document.createElement('p');
@@ -2675,19 +3277,30 @@ function renderShop() {
     const price = isSup ? supplyPrice(s) : shopPrice(r);
     const hpCost = isSup && s && s.cost && s.cost.hp != null ? s.cost.hp : 0;
     const card = document.createElement('div');
-    card.className = 'shop-card rarity-' + (r.rarity || 'common');
+    card.className = 'shop-card rarity-' + (r.rarity || 'common') + (r.role ? ' role-' + r.role : '');
+    card.dataset.relicId = r.id;
     cards.appendChild(card);
     const nm = document.createElement('div');
     nm.className = 'rname'; nm.textContent = r.name;
     const tp = document.createElement('span');
     tp.className = 'rtype ' + (isSup ? 'supply' : r.type);
-    tp.textContent = isSup ? '补给' : (r.type === 'global' ? '全局遗物' : '卡扣');
+    tp.textContent = isSup ? '补给' : r.role ? ROLES[r.role].name + '专属' + (r.type === 'buckle' ? '卡扣' : '')
+      : (r.type === 'global' ? '全局遗物' : '卡扣');
     const rr = document.createElement('span');
     rr.className = 'rrarity ' + (r.rarity || 'common');
     rr.textContent = rarityLabel(r);
     const ds = document.createElement('div');
     ds.className = 'rdesc';
     ds.innerHTML = r.desc + (typeof r.cost === 'string' ? `<span class="rcost">${r.cost}</span>` : '');
+    const bendRelic = r.id === 'v7_p_turn' || r.id === 'v7_p_corner';
+    const geometryRelic = bendRelic || r.id === 'v7_p_wedge';
+    if (r.role || bendRelic) {
+      const towerType = bendRelic ? 'arrow' : (r.towerType || ROLES[r.role].tower);
+      const applicable = activeTowers().filter(n => !n.locked && n.ttype === towerType
+        && (!bendRelic || arrowBends(n).length));
+      ds.append(document.createElement('br'), bendRelic ? `覆盖合格弯道的箭塔：${applicable.length} 座` : `当前可用塔：${applicable.length} 座`);
+      if (geometryRelic && applicable.length) ds.append(document.createElement('br'), '指向卡片，在地图看示意');
+    }
     let pr = null;
     if (isSup) {
       pr = document.createElement('div');
@@ -2699,7 +3312,8 @@ function renderShop() {
     if (!free && !isSup) {
       pv = document.createElement('div');
       pv.className = 'rpreview';
-      for (const line of previewPurchase(r)) {
+      const lines = geometryRelic ? [{ text: bendRelic ? '购买后高亮生效弯道' : '角度从主箭命中处起算' }] : previewPurchase(r);
+      for (const line of lines) {
         const d = document.createElement('div');
         if (line.warn) d.className = 'warn';
         d.textContent = (line.warn ? '⚠ ' : '') + line.text;
@@ -2757,6 +3371,7 @@ function renderShop() {
         closeIfEmpty();
         return;
       }
+      if (!relicAvailable(r)) return;
       if (!free) gold -= price;
       if (shop.log) shop.log.bought.push(r.id);
       lockedOffers.delete(r.id);
@@ -2813,6 +3428,7 @@ function closeShop() {
 
 // ===== 游戏壳 =====
 function closeOverlays() {
+  document.getElementById('role-picker').hidden = true;
   closeStats();
   closeRelicList();
   for (const id of ['title-overlay', 'pause-overlay', 'result-overlay']) document.getElementById(id).style.display = 'none';
@@ -2827,6 +3443,7 @@ function enterTitle() {
   document.getElementById('title-main').style.display = 'block';
   document.getElementById('title-help').style.display = 'none';
   document.getElementById('title-overlay').style.display = 'flex';
+  playScene('title');
   refreshUI();
 }
 function togglePause(force) {
@@ -2860,11 +3477,13 @@ function playtestExport() {
     build: BUILD_ID,
     pid: PLAYTEST_PID || null,
     seed: currentSeed,
+    role: roleId,
     startedAt: runLog ? runLog.startedAt : null,
     endedAt: new Date().toISOString(),
     result: phase === PHASE.WIN ? 'WIN' : (phase === PHASE.OVER ? 'OVER' : 'UNFINISHED'),
     wave: Math.min(wave, MAXWAVE),
     stars,
+    finalBoss,
     leakDamage: enemyLeakDamage,
     baseHP, baseMaxHp, gold, energy, kills,
     path: {
@@ -2901,7 +3520,8 @@ function showResult(result) {
   recordResult(result, stars, seconds); paused = false;
   closeStats();
   closeRelicList();
-  document.getElementById('result-title').textContent = win ? `守住 ${MAXWAVE} 波` : `败于第 ${Math.min(wave, MAXWAVE)} 波`;
+  document.getElementById('result-title').textContent = win ? `守住 ${MAXWAVE} 波`
+    : finalBoss === 'escaped' ? '终局 Boss 突破防线' : `败于第 ${Math.min(wave, MAXWAVE)} 波`;
   document.getElementById('result-stars').textContent = '★'.repeat(stars) || '无星';
   // v6.8.1：可叠件会重复出现在 ownedGlobals 里，结算按「名称 ×N」聚合，别让同一件印三遍
   const grouped = [];
@@ -2913,10 +3533,12 @@ function showResult(result) {
   }
   const items = grouped.map(o => (o.n > 1 ? `${o.name} ×${o.n}` : o.name));
   document.getElementById('result-details').textContent = `击杀数：${kills}\n漏怪伤害：${enemyLeakDamage} / ${baseMaxHp}\n最远扩张环：${maxExpandedRing()}\n遗物/卡扣：${items.join('、') || '无'}\n用时：${formatTime(seconds)}`;
-  document.getElementById('result-retry').textContent = win ? '再来一局（新图）' : '再试一次';
+  document.getElementById('result-retry').textContent = '同图重开 / 换角色';
   lastRunExport = playtestExport();
   document.getElementById('copy-status').textContent = '';
   document.getElementById('result-overlay').style.display = 'flex';
+  duckMusic(false);
+  playScene('title');
   playSound(win ? 'win' : 'lose');
 }
 function maybeStartTutorial() {
@@ -2941,7 +3563,7 @@ function finishTutorial() { tutorialStep = 0; storageSet('seen_tutorial', '1'); 
 function hideTutorial() { document.getElementById('tutorial').style.display = 'none'; }
 
 // ===== 输入（镜头 + 画线 + 点击） =====
-function mpos(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+function mpos(e) { const r = canvas.getBoundingClientRect(); const sx = W / (r.width || W), sy = H / (r.height || H); return { x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy }; }
 function wpos(e) {
   const m = mpos(e);
   return { sx: m.x, sy: m.y, x: cam.x + m.x / cam.z, y: cam.y + m.y / cam.z };
@@ -2970,12 +3592,25 @@ function hitSpawn(p) {
   return null;
 }
 
+function inspectSpawn(spawn) {
+  if (phase === PHASE.PREP && isBossWave(wave) && spawn.id === bossSpawnId()) {
+    bossPreviewId = bossPreviewId === spawn.id ? null : spawn.id;
+    setStatus(bossPreviewId !== null
+      ? 'Boss 免疫减速。橙色虚线是箭塔和爆破塔都盖不到的路段；再点出生点收起。'
+      : '已收起 Boss 火力预览');
+    return;
+  }
+  const z = ZONES[spawn.zone];
+  const bounty = phase === PHASE.PREP ? pendingSpawnBounty(spawn.id) : 0;
+  setStatus(`出生点（${z.name}）· 怪物强度 ×${z.hpMul} · 击杀奖励 ×${z.goldMul}${path.includes(spawn.id) ? ' · 已激活' : ''}${bounty ? ` · 首波赏金 ${bounty} 金` : ''}`);
+}
+
 let dragStart = null;     // 路径末端按下（待判定拖拽/点击）
 let panDrag = null;       // { sx, sy, camX, camY, moved }
 let miniDrag = false;
 let pendingClick = null;  // { type:'tower'|'spawn', n }
 
-canvas.addEventListener('mousedown', e => {
+const canvasDown = e => {
   if (e.button !== 0) return;
   closeMenu();
   const p = wpos(e);
@@ -3005,9 +3640,9 @@ canvas.addEventListener('mousedown', e => {
   }
   pendingClick = null;
   panDrag = { sx: p.sx, sy: p.sy, camX: cam.x, camY: cam.y, moved: false };
-});
+};
 
-canvas.addEventListener('mousemove', e => {
+const canvasMove = e => {
   if (miniDrag) { const p = mpos(e); const wpt = minimapToWorld(p.x, p.y); centerCamOn(wpt.x, wpt.y); return; }
   if (panDrag) {
     const m = mpos(e);
@@ -3033,10 +3668,8 @@ canvas.addEventListener('mousemove', e => {
   const last = drawing.temp[drawing.temp.length - 1];
   const visited = new Set([...path, ...(draft || []), ...drawing.temp]);
   const usedSegs = (drawing.fromDraft && draft ? draft.length - 1 : 0) + drawing.temp.length - 1;
-  for (const nb of adj.get(last)) {
-    if (visited.has(nb)) continue;
+  for (const nb of nextRouteNodes(last, visited)) {
     const n = byId[nb];
-    if (!passable(n)) continue;
     if (Math.hypot(p.x - n.x, p.y - n.y) > n.r + 10) continue;
     if (usedSegs >= energy) {
       setStatus('能量不足，无法继续延伸！');
@@ -3049,9 +3682,9 @@ canvas.addEventListener('mousemove', e => {
       : `绘制中…已耗 ${usedSegs + 1}/${energy} 能量`);
     break;
   }
-});
+};
 
-canvas.addEventListener('mouseup', e => {
+const canvasUp = e => {
   if (miniDrag) { miniDrag = false; return; }
   if (panDrag) {
     if (!panDrag.moved && pendingClick) {
@@ -3059,10 +3692,7 @@ canvas.addEventListener('mouseup', e => {
         const n = pendingClick.n;
         if (n.locked) setStatus('未开荒的塔：让已激活的箭塔/爆破塔攻击它，进度打满即解锁');
         else openTowerMenu(n);
-      } else {
-        const z = ZONES[pendingClick.n.zone];
-        setStatus(`出生点（${z.name}）· 怪物强度 ×${z.hpMul} · 击杀奖励 ×${z.goldMul}${path.includes(pendingClick.n.id) ? ' · 已激活' : ''}`);
-      }
+      } else inspectSpawn(pendingClick.n);
     }
     panDrag = null; pendingClick = null;
     return;
@@ -3072,6 +3702,7 @@ canvas.addEventListener('mouseup', e => {
     dragStart = null;
     const n = byId[id];
     if (n && n.kind === 'tower' && !n.locked && path.includes(id)) openTowerMenu(n);
+    if (n?.kind === 'spawn') inspectSpawn(n);
     return;
   }
   if (!drawing) return;
@@ -3095,13 +3726,94 @@ canvas.addEventListener('mouseup', e => {
   } else {
     path = path.length ? path.concat(temp.slice(1)) : temp.slice();
   }
-  awardNewSpawnBonuses();
+  recordConnectedSpawns();
   const act = nodes.filter(n => n.kind === 'tower' && path.includes(n.id) && !isSacrificeNode(n)).length;
   const nSp = activatedSpawns().length;
   setStatus(`已激活 ${act} 座塔${nSp > 1 ? `，串起 ${nSp} 个出生点（每波 ${nSp} 份编队）` : ''}${act === 0 ? '；这条线没有开火塔，建议换条路' : ''}（点击塔可管理卡扣，然后开怪）`);
   refreshUI();
   if (tutorialStep === 1) advanceTutorial();
+};
+
+// ===== v7.8.0 触摸/多指（Pointer Events）：单指沿用桌面逻辑；双指捏合缩放＋拖动视角；长按删线 =====
+let deleteMode = false;
+const ptrs = new Map();
+let pinch = null, longPressTimer = null, longPressStart = null, suppressUp = false;
+function nodeAtPoint(p) {
+  for (let i = 0; i < path.length; i++) { const n = byId[path[i]]; if (Math.hypot(p.x - n.x, p.y - n.y) < n.r + 10) return i; }
+  if (draft) for (let i = draft.length - 1; i >= 1; i--) { const n = byId[draft[i]]; if (Math.hypot(p.x - n.x, p.y - n.y) < n.r + 10) return -1; }
+  return null;
+}
+function eraseAtPoint(p) {
+  dragStart = null;
+  if (phase !== PHASE.PREP || drawing) { drawing = null; return false; }
+  if (draft) {
+    for (let i = draft.length - 1; i >= 1; i--) {
+      const n = byId[draft[i]];
+      if (Math.hypot(p.x - n.x, p.y - n.y) < n.r + 10) {
+        draft = draft.slice(0, i);
+        setStatus(draft.length > 1 ? `已回收草稿段，剩余 ${draft.length - 1} 段待修` : '草稿已清空，可重新画线');
+        if (draft.length <= 1) draft = null;
+        refreshUI(); return true;
+      }
+    }
+    draft = null; setStatus('已放弃草稿，可重新画线'); refreshUI(); return true;
+  }
+  for (let i = 0; i < path.length; i++) {
+    const n = byId[path[i]];
+    if (Math.hypot(p.x - n.x, p.y - n.y) < n.r + 10) { removePathAfter(i); return true; }
+  }
+  return false;
+}
+function cancelLongPress() { if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; } longPressStart = null; }
+canvas.addEventListener('pointerdown', e => {
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 2) {
+    cancelLongPress(); drawing = null; dragStart = null; panDrag = null; pendingClick = null;
+    const [a, b] = [...ptrs.values()];
+    pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: cam.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, cx: cam.x, cy: cam.y };
+    return;
+  }
+  if (ptrs.size > 2) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (e.pointerType !== 'mouse') e.preventDefault();
+  const p = wpos(e);
+  if (deleteMode) { if (eraseAtPoint(p)) return; }
+  if (phase === PHASE.PREP && nodeAtPoint(p) !== null) {
+    longPressStart = { sx: e.clientX, sy: e.clientY };
+    longPressTimer = setTimeout(() => {
+      longPressTimer = null; suppressUp = true;
+      if (eraseAtPoint(wpos(e))) { drawing = null; dragStart = null; panDrag = null; pendingClick = null; }
+    }, 400);
+  }
+  canvasDown(e);
 });
+canvas.addEventListener('pointermove', e => {
+  if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch) {
+    if (ptrs.size >= 2) {
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      cam.z = Math.min(ZMAX, Math.max(ZMIN, pinch.z0 * (d / pinch.d0)));
+      cam.x = pinch.cx - (mx - pinch.mx) / cam.z;
+      cam.y = pinch.cy - (my - pinch.my) / cam.z;
+      clampCam();
+    }
+    return;
+  }
+  if (longPressStart && Math.hypot(e.clientX - longPressStart.sx, e.clientY - longPressStart.sy) > 10) cancelLongPress();
+  if (e.pointerType !== 'mouse') e.preventDefault();
+  canvasMove(e);
+});
+function endPtr(e) {
+  ptrs.delete(e.pointerId);
+  if (pinch) { if (ptrs.size < 2) pinch = null; return; }
+  cancelLongPress();
+  if (suppressUp) { suppressUp = false; return; }
+  if (e.pointerType !== 'mouse') e.preventDefault();
+  canvasUp(e);
+}
+canvas.addEventListener('pointerup', endPtr);
+canvas.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); if (pinch && ptrs.size < 2) pinch = null; cancelLongPress(); suppressUp = false; });
 
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
@@ -3147,7 +3859,13 @@ canvas.addEventListener('contextmenu', e => {
 
 document.getElementById('start-btn').addEventListener('click', startWave);
 document.getElementById('restart-btn').addEventListener('click', enterTitle);
-document.getElementById('title-start').addEventListener('click', () => { unlockAudio(); initGame(nextSeed()); });
+document.getElementById('title-start').addEventListener('click', () => { unlockAudio(); showRolePicker(currentSeed); });
+document.getElementById('role-confirm').addEventListener('click', () => initGame(currentSeed, roleId));
+document.getElementById('role-next-map').addEventListener('click', () => {
+  const seeds = DATA.seedPool;
+  showRolePicker(seeds[(seeds.indexOf(currentSeed) + 1) % seeds.length]);
+});
+document.getElementById('role-back').addEventListener('click', enterTitle);
 document.getElementById('title-instructions').addEventListener('click', () => {
   document.getElementById('title-main').style.display = 'none'; document.getElementById('title-help').style.display = 'block';
 });
@@ -3157,6 +3875,25 @@ document.getElementById('title-help-back').addEventListener('click', () => {
 document.getElementById('pause-btn').addEventListener('click', () => togglePause());
 document.getElementById('resume-btn').addEventListener('click', () => togglePause(false));
 document.getElementById('sound-btn').addEventListener('click', () => setSound(!soundOn));
+document.getElementById('delete-btn').addEventListener('click', () => {
+  deleteMode = !deleteMode;
+  const b = document.getElementById('delete-btn');
+  b.style.background = deleteMode ? '#7a2e2e' : '';
+  b.textContent = deleteMode ? '🧹✓' : '🧹';
+});
+document.getElementById('help-btn').addEventListener('click', () => {
+  const c = document.getElementById('help-content');
+  if (!c.dataset.filled) { c.innerHTML = document.getElementById('instructions').innerHTML; c.dataset.filled = '1'; }
+  document.getElementById('help-overlay').style.display = 'flex';
+});
+document.getElementById('help-close').addEventListener('click', () => { document.getElementById('help-overlay').style.display = 'none'; });
+// v7.6.0 全按钮点击音：普通按钮 tick，花钱/提交类（买牌、刷新、开波）用更重的确认音；捕获阶段先响，禁用按钮不响
+document.addEventListener('click', (e) => {
+  const b = e.target && e.target.closest ? e.target.closest('button') : null;
+  if (!b || b.disabled) return;
+  const heavy = b.classList.contains('buy-btn') || b.id === 'start-btn' || b.id === 'shop-reroll';
+  playSound(heavy ? 'buy' : 'click');
+}, true);
 document.getElementById('stats-btn').addEventListener('click', () => toggleStats());
 document.getElementById('stats-close').addEventListener('click', () => toggleStats(false));
 document.getElementById('stats-tab-main').addEventListener('click', () => setStatsTab('main'));
@@ -3164,7 +3901,7 @@ document.getElementById('stats-tab-detail').addEventListener('click', () => setS
 document.getElementById('shop-stats').addEventListener('click', () => toggleStats(true));
 document.getElementById('relics').addEventListener('click', () => toggleRelicList());
 document.getElementById('relic-list-close').addEventListener('click', () => toggleRelicList(false));
-document.getElementById('result-retry').addEventListener('click', () => initGame(nextSeed()));
+document.getElementById('result-retry').addEventListener('click', () => showRolePicker(currentSeed));
 document.getElementById('copy-run').addEventListener('click', () => {
   const status = document.getElementById('copy-status');
   const data = lastRunExport || playtestExport();
@@ -3175,7 +3912,10 @@ document.getElementById('copy-run').addEventListener('click', () => {
 document.querySelectorAll('.back-title').forEach(btn => btn.addEventListener('click', enterTitle));
 document.getElementById('tutorial-skip').addEventListener('click', finishTutorial);
 document.getElementById('tutorial-next').addEventListener('click', () => {
-  if (tutorialStep === 3) { finishTutorial(); startWave(); } else advanceTutorial();
+  if (tutorialStep === 3) {
+    if (!waveRouteProblem()) finishTutorial();
+    startWave();
+  } else advanceTutorial();
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'd' || e.key === 'D') { e.preventDefault(); toggleStats(); return; }
@@ -3185,7 +3925,7 @@ document.addEventListener('keydown', e => {
     if (phase === PHASE.WAVE) togglePause();
   }
 });
-document.addEventListener('pointerdown', unlockAudio, { once: true });
+document.addEventListener('pointerdown', () => { unlockAudio(); startMusic(); }, { once: true });
 
 // ===== 塔菜单（卡扣管理） =====
 const menuEl = document.getElementById('menu');
@@ -3209,8 +3949,8 @@ function openTowerMenu(n) {
     const st = towerSlowStats(n);
     stat = `减速 ${st.pct}% / ${(st.dur / 60).toFixed(1)} 秒`;
   }
-  else stat = `溅射 ${Math.round((t.dmg || 0) * gHook('blastDmgMul'))} / 半径 ${splashRadius(n)}`;
-  tip.innerHTML = `<b style="color:${t.color}">${t.sym} ${t.label}</b> · ${stat} · ${onPath ? '<span style="color:#2ecc71">已激活</span>' : '<span style="color:#e67e22">休眠中</span>'}`;
+  else stat = `伤害 ${Math.round((t.dmg || 0) * gHook('blastDmgMul'))} / 塔心爆炸半径 ${splashRadius(n)}`;
+  tip.innerHTML = `<b style="color:${t.color}">${t.sym} ${roleTowerName(n.ttype)}</b> · ${stat} · ${onPath ? '<span style="color:#2ecc71">已激活</span>' : '<span style="color:#e67e22">休眠中</span>'}`;
   menuEl.appendChild(tip);
 
   // v6.7.5 条件卡扣读数：让「拐角/独行/聚能」是否生效在塔菜单里可见
@@ -3231,6 +3971,7 @@ function openTowerMenu(n) {
   // v6.13.0：霜结（对已减速目标增伤，条件在目标身上）与矿镐（开荒倍率）的读数
   if (condHooks.slowTargetDmgMul) cond.push(`对减速目标 +${Math.round((condHooks.slowTargetDmgMul - 1) * 100)}%（需场上有减速塔）`);
   if (condHooks.buckleReclaimMul) cond.push(`开荒 ×${condHooks.buckleReclaimMul}`);
+  if (condHooks.fireArrowBonus) cond.push(`主箭打中圈内敌人 +${Math.round(condHooks.fireArrowBonus * 100)}%`);
   if (cond.length) {
     const c = document.createElement('p');
     c.className = 'menu-tip';
@@ -3254,8 +3995,7 @@ function openTowerMenu(n) {
     un.onclick = () => { n.buckle = null; n.idleFrames = 0; openTowerMenu(n); refreshUI(); };
     menuEl.appendChild(un);
   }
-  // v6.13.0：余震退役后卡扣池里不再有塔型前提，装卡扣不再按塔型过滤
-  const loose = ownedBuckles.filter(b => !nodes.some(o => o.buckle === b.iid));
+  const loose = ownedBuckles.filter(b => buckleFitsTower(relicDef(b.defId), n) && !nodes.some(o => o.buckle === b.iid));
   for (const b of loose) {
     const def = RELICS.find(r => r.id === b.defId);
     const eq = document.createElement('button');
@@ -3277,6 +4017,125 @@ function closeMenu() { menuEl.style.display = 'none'; }
 function line(a, b, color, w, dash) {
   ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash || []);
   ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
+}
+
+function clipRouteSegment(a, b, tower, radius) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len = Math.hypot(dx, dy);
+  if (!len) return null;
+  const x = a.x - tower.x, y = a.y - tower.y;
+  const along = (x * dx + y * dy) / len;
+  const across = (x * dy - y * dx) / len;
+  if (Math.abs(across) >= radius) return null;
+  const half = Math.sqrt(radius ** 2 - across ** 2);
+  const from = Math.max(0, -along - half), to = Math.min(len, -along + half);
+  if (from >= to) return null;
+  const point = d => ({ x: a.x + dx * d / len, y: a.y + dy * d / len });
+  return { from: point(from), to: point(to), fromDistance: from, toDistance: to, len, across };
+}
+
+function drawBossFireGaps(spawnId) {
+  const towers = activeTowers().filter(n => n.ttype === 'arrow' || n.ttype === 'blast')
+    .map(n => ({ n, range: towerRangePx(n) }));
+  for (let i = 1; i <= path.indexOf(spawnId); i++) {
+    const a = byId[path[i - 1]], b = byId[path[i]];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!length) continue;
+    const intervals = towers.map(({ n, range }) => clipRouteSegment(a, b, n, range)).filter(Boolean);
+    intervals.sort((x, y) => x.fromDistance - y.fromDistance);
+    const point = d => ({ x: a.x + (b.x - a.x) * d / length, y: a.y + (b.y - a.y) * d / length });
+    let cursor = 0;
+    for (const interval of intervals) {
+      if (interval.fromDistance > cursor) line(point(cursor), point(interval.fromDistance), '#f5ad68', 3, [5, 5]);
+      cursor = Math.max(cursor, interval.toDistance);
+    }
+    if (cursor < length) line(point(cursor), b, '#f5ad68', 3, [5, 5]);
+  }
+}
+
+function drawRoleRoute() {
+  if (phase !== PHASE.PREP) return;
+  const ids = drawing ? [...path.slice(0, -1), ...(drawing.fromDraft && draft ? draft.slice(0, -1) : []), ...drawing.temp]
+    : draft ? [...path.slice(0, -1), ...draft] : path;
+  const route = ids.map(id => byId[id]).reverse();
+  const preview = currentShop ? document.querySelector('.shop-card:hover, .shop-card:focus-within')?.dataset.relicId : null;
+  const turnTools = hasGlobal('v7_p_corner') || preview === 'v7_p_corner'
+    || (roleId === 'pierce' && (hasGlobal('v7_p_turn') || preview === 'v7_p_turn'));
+  let drawWedge = preview === 'v7_p_wedge';
+  const reentry = hasGlobal('v7_s_reentry');
+  const role = ROLES[roleId];
+  ctx.save();
+  for (const tower of route) {
+    if (tower.kind !== 'tower' || tower.locked || isSacrificeNode(tower)) continue;
+    if (tower.ttype === 'arrow' && turnTools) {
+      ctx.globalAlpha = 0.7;
+      for (const bend of arrowBends(tower, route)) {
+        for (const part of [bend.first, bend.second]) line(part.from, part.to, '#f5bd74', 5);
+      }
+    }
+    const variant = tower.ttype === role.tower;
+    if (!variant && (!reentry || tower.ttype === 'slow')) continue;
+    const radius = towerRangePx(tower);
+    const color = roleId === 'blast' ? '#f5a66b' : roleId === 'hunt' ? '#c9a7ff' : '#8ee9ff';
+    ctx.strokeStyle = color; ctx.fillStyle = color;
+    ctx.globalAlpha = 0.25; ctx.lineWidth = 1.25;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath(); ctx.arc(tower.x, tower.y, radius, 0, Math.PI * 2); ctx.stroke();
+    if (variant && roleId === 'blast' && hasGlobal('v7_b_core')) {
+      ctx.beginPath(); ctx.arc(tower.x, tower.y, radius / 2, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    let traversed = false, covered = 0;
+    for (let i = 0; i + 1 < route.length; i++) {
+      const part = clipRouteSegment(route[i], route[i + 1], tower, radius);
+      if (!part) continue;
+      covered += part.toDistance - part.fromDistance;
+      if (variant && (roleId !== 'pierce' || Math.abs(part.across) <= MON.normal.r + 4)) {
+        ctx.globalAlpha = 0.55; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(part.from.x, part.from.y); ctx.lineTo(part.to.x, part.to.y); ctx.stroke();
+        if (roleId === 'pierce' && part.toDistance - part.fromDistance >= 24) {
+          const angle = Math.atan2(part.to.y - part.from.y, part.to.x - part.from.x);
+          const x = (part.from.x + part.to.x) / 2, y = (part.from.y + part.to.y) / 2;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x - 8 * Math.cos(angle - 0.55), y - 8 * Math.sin(angle - 0.55));
+          ctx.lineTo(x, y);
+          ctx.lineTo(x - 8 * Math.cos(angle + 0.55), y - 8 * Math.sin(angle + 0.55));
+          ctx.stroke();
+        }
+      }
+      const exitCue = part.toDistance < part.len && (reentry || (variant &&
+        (hasGlobal('v7_h_relay') || hasGlobal('v7_b_carry') || hasGlobal('v7_b_step') || hasGlobal('v7_b_spread'))));
+      const returnCue = reentry && traversed && part.fromDistance > 0;
+      for (const marker of [exitCue && part.to, returnCue && part.from]) {
+        if (!marker) continue;
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath(); ctx.arc(marker.x, marker.y, 4, 0, Math.PI * 2); ctx.fill();
+      }
+      traversed = true;
+    }
+    if (variant && roleId === 'hunt' && covered) {
+      ctx.globalAlpha = 0.85; ctx.font = '11px sans-serif';
+      ctx.fillText('覆盖 ' + Math.round(covered), tower.x - 19, tower.y - tower.r - 8);
+    }
+    if (variant && roleId === 'pierce' && drawWedge) {
+      const upstream = route[route.indexOf(tower) - 1];
+      const part = upstream && clipRouteSegment(tower, upstream, tower, radius);
+      if (part) {
+        const origin = { x: (part.from.x + part.to.x) / 2, y: (part.from.y + part.to.y) / 2 };
+        const aim = Math.atan2(origin.y - tower.y, origin.x - tower.x);
+        const aperture = relicDef(preview).hooks.pierceAngleDeg * Math.PI / 180;
+        const length = gHookAdd('pierceRange') || ROLES.pierce.range;
+        ctx.globalAlpha = 0.85; ctx.fillStyle = '#8ee9ff';
+        ctx.beginPath(); ctx.arc(origin.x, origin.y, 3, 0, 2 * Math.PI); ctx.fill();
+        for (const angle of [aim - aperture, aim + aperture]) {
+          line(origin, { x: origin.x + Math.cos(angle) * length, y: origin.y + Math.sin(angle) * length }, '#8ee9ff', 2);
+        }
+        drawWedge = false;
+      }
+    }
+  }
+  ctx.restore();
 }
 
 function draw() {
@@ -3324,6 +4183,15 @@ function draw() {
     else line(n, o, '#1e3048', 1);
   }
 
+  // v7.6.0 上一波路线虚影：PREP 时常驻淡显上一波整条路线，供下一波画线参考（画在当前蓝实线之下）
+  if (phase === PHASE.PREP && prevRoute && prevRoute.length > 1) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(120,190,255,0.22)'; ctx.lineWidth = 3;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.moveTo(byId[prevRoute[0]].x, byId[prevRoute[0]].y);
+    for (let i = 1; i < prevRoute.length; i++) ctx.lineTo(byId[prevRoute[i]].x, byId[prevRoute[i]].y);
+    ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+  }
   if (path.length > 1) {
     ctx.strokeStyle = '#3498db'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(byId[path[0]].x, byId[path[0]].y);
@@ -3413,6 +4281,9 @@ function draw() {
     ctx.beginPath(); ctx.arc(end.x, end.y, end.r + 6 + Math.sin(Date.now() / 300) * 3, 0, Math.PI * 2); ctx.stroke();
   }
 
+  drawRoleRoute();
+  const prepBossSpawn = phase === PHASE.PREP && isBossWave(wave) ? bossSpawnId() : null;
+  if (prepBossSpawn !== null && prepBossSpawn === bossPreviewId) drawBossFireGaps(prepBossSpawn);
   ctx.font = '11px sans-serif';
   for (const n of nodes) {
     if (n.kind !== 'tower' && n.kind !== 'junction') continue;
@@ -3423,6 +4294,10 @@ function draw() {
       ctx.beginPath(); ctx.arc(n.x, n.y, n.r - 4, 0, Math.PI * 2); ctx.fill();
     } else {
       const t = TOWER[n.ttype];
+      if (!n.locked && phase === PHASE.ROLE && n.ttype === ROLES[roleId].tower) {
+        ctx.strokeStyle = '#7ef0cf'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3, 0, Math.PI * 2); ctx.stroke();
+      }
       if (n.locked) {
         ctx.fillStyle = '#26263a';
         ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill();
@@ -3492,9 +4367,10 @@ function draw() {
     ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif';
     ctx.fillText(act ? '启' : '出', s.x, s.y);
     ctx.font = '11px sans-serif';
-    if (phase === PHASE.PREP && !act && !everConnected.has(sid)) {
+    const bounty = phase === PHASE.PREP ? pendingSpawnBounty(sid) : 0;
+    if (!act && bounty > 0) {
       ctx.fillStyle = zoneEdge;
-      ctx.fillText(`赏 ${SPAWN_BONUS[s.zone]}`, s.x, s.y - s.r - 14);
+      ctx.fillText(`首波赏金 ${bounty}`, s.x, s.y - s.r - 14);
     }
     if (phase === PHASE.PREP && act) {
       const comp = waveComposition(wave);
@@ -3503,7 +4379,13 @@ function draw() {
       const names = { normal: '普', fast: '快', heavy: '重', splitter: '裂', mist: '雾行者', gilded: '携金兽' };
       const parts = Object.entries(counts).map(([k, v]) => `${names[k]}×${v}`).join(' ');
       ctx.fillStyle = '#f5b7b1';
-      ctx.fillText(`${z.name} ${parts} (强度${z.hpMul}x 奖励${z.goldMul}x)`, s.x, s.y - s.r - 14);
+      ctx.fillText(`${z.name} ${parts} (强度${z.hpMul}x 奖励${z.goldMul}x)${bounty ? ` · 首波赏金 ${bounty}` : ''}`, s.x, s.y - s.r - 14);
+      if (sid === prepBossSpawn) {
+        ctx.fillStyle = '#ead3fc';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(bossPreviewId === sid ? 'Boss 从此处来 · 点击收起' : 'Boss 从此处来 · 点击查看火力', s.x, s.y - s.r - 29);
+        ctx.font = '11px sans-serif';
+      }
     }
   }
 
@@ -3562,6 +4444,10 @@ function draw() {
     ctx.fillStyle = m.color;
     ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
+    if (m.bounty > 0 && visibleToTower(m, 'arrow')) {
+      ctx.strokeStyle = '#f1c40f'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(m.x, m.y, m.r + 2.5, 0, Math.PI * 2); ctx.stroke();
+    }
     if (m.boss) {
       ctx.strokeStyle = '#f4ecf7'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(m.x, m.y, m.r + 4, 0, Math.PI * 2); ctx.stroke();
@@ -3587,6 +4473,9 @@ function draw() {
       ctx.strokeStyle = `rgba(229,152,102,${k})`;
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(e.x, e.y, rr * (1.05 - k * 0.35), 0, Math.PI * 2); ctx.stroke();
+    } else if (e.impact) {
+      ctx.fillStyle = `rgba(142,233,255,${e.life / 12})`;
+      ctx.beginPath(); ctx.arc(e.x, e.y, 2 + e.life / 4, 0, Math.PI * 2); ctx.fill();
     } else {
       line({ x: e.x1, y: e.y1 }, { x: e.x2, y: e.y2 }, e.color, 2);
     }
@@ -3726,9 +4615,10 @@ function statTowers() {
     const cd = sacrifice ? 0 : towerCooldownFrames(n, bk);
     const range = sacrifice ? 0 : towerRangePx(n, bk);
     const parts = (!sacrifice && t.dmg) ? towerDamageParts(n, t, bk) : null;
-    const dmg = parts ? parts.final : 0;
+    const role = ROLES[roleId];
+    const dmg = parts ? Math.round(parts.final * (role.tower === n.ttype ? role.damage : 1)) : 0;
     const row = {
-      id: n.id, ttype: n.ttype, label: t.label, sym: t.sym, color: t.color,
+      id: n.id, ttype: n.ttype, label: roleTowerName(n.ttype), sym: t.sym, color: t.color,
       sacrifice, damage: dmg, cd, aps: cd > 0 ? 60 / cd : 0,
       dps: cd > 0 ? dmg * 60 / cd : 0, range,
       pathIndex: path.indexOf(n.id),
@@ -3846,15 +4736,19 @@ function statConditions(towers) {
       `目标低于 ${Math.round(thr * 100)}% 血`);
   }
   if (hasGlobal('g_volley')) add('箭雨敕令', `每次 ${2} 目标`, true, `箭塔伤害 ${fmtMul(gHook('arrowDmgMul'))}`);
-  if (hasGlobal('g_focus')) add('点杀矩阵', `每层 +${Math.round((ECO.focusPerStack != null ? ECO.focusPerStack : 0.15) * 100)}%`, true,
-    `上限 ${ECO.focusMaxStacks != null ? ECO.focusMaxStacks : 5} 层 · 逐塔蓄层`);
+  if (roleId === 'hunt') add('追猎', '同目标逐次命中', true,
+    `最多 ${ROLES.hunt.maxStacks} 层 · ${huntTimeout() / 60} 秒失焦`);
   if (hasGlobal('g_chain')) add('共振尖塔', `${fmtMul(gHook('chainDmgMul'))} 追击`, true,
     `溅射命中 ≥${gHook('chainTrigger')} 目标`);
-  // v6.13.0 塔型件读数：只报当前生效范围，不报“值不值”
-  if (hasGlobal('g_pierce')) add('穿甲弹头', `身后 ${fmtMul(gHook('pierceDmgMul'))}`, true,
-    `半径 ${gHook('pierceRadius')} · 全部箭塔`);
-  if (hasGlobal('g_ember')) add('燃地', `${gHook('emberDps')}/秒`, true,
-    `持续 ${(gHook('emberDur') / 60).toFixed(1)} 秒 · 爆破塔`);
+  if (roleId === 'pierce') add('贯穿', fmtMul(ROLES.pierce.secondary), true,
+    `贯穿判定距离 ${gHookAdd('pierceRange') || ROLES.pierce.range} 像素 · 从命中处起算${hasGlobal('v7_p_wedge') ? ' · 左右各 +' + gHookAdd('pierceAngleDeg') + '°' : ''}`);
+  if (roleId === 'blast') add('燃地', `${ROLES.blast.dps}/秒`, true,
+    `持续 ${((gHookAdd('fireDuration') || ROLES.blast.duration) / 60).toFixed(2)} 秒`);
+  if (hasGlobal('v7_b_heat')) {
+    const heat = relicDef('v7_b_heat').hooks;
+    add('蓄热炉', `火伤最多 +${Math.round(100 * heat.fireHeatStepBonus * heat.fireHeatMaxTier)}%`, true,
+      `每 ${heat.fireHeatStepFrames / 60} 秒升一档 · 断火 ${heat.fireHeatGapFrames / 60} 秒内保留`);
+  }
   return rows;
 }
 
@@ -3908,6 +4802,8 @@ function statSnapshot() {
 // 只读函数不写战斗状态；一次性代价（扣血/扣上限）单独用警示行提示，不在这里模拟。
 function previewPurchase(r) {
   if (!r) return [];
+  if (r.hooks?.fireArrowBonus) return [{ text: '装在箭塔上 · 命中时检查火圈', warn: false }];
+  if (r.hooks?.fireHeatStepFrames) return [{ text: '同一只怪可在多个火圈之间累计热度', warn: false }];
   if (r.type !== 'global') return [{ text: '卡扣：装上塔后生效，逐塔不同', warn: false }];
   const before = statSnapshot();
   const saved = ownedGlobals;
@@ -4091,7 +4987,7 @@ function renderStatsMain(body, snap) {
       if (!list.length) continue;
       const isSlow = type === 'slow', isBlast = type === 'blast';
       rows.push([
-        TOWER[type].label,
+        roleTowerName(type),
         `${list.length}`,
         isSlow ? '—' : statRangeText(list, 'damage'),
         statRangeText(list, 'cd'),
@@ -4100,7 +4996,7 @@ function renderStatsMain(body, snap) {
         isSlow ? '—' : fmtNum1(list.reduce((s, t) => s + t.dps, 0)),
       ]);
       if (isSlow) notes.push(`减速 ${list[0].slowPct}% · 持续 ${list[0].slowDur} 帧`);
-      if (isBlast) notes.push(`溅射半径 ${statRangeText(list, 'splash')}`);
+      if (isBlast) notes.push(`以塔为圆心爆炸，半径 ${statRangeText(list, 'splash')}`);
       if (type === 'arrow' && list.some(t => t.targets > 1)) notes.push('箭雨敕令：每次攻击 2 个目标');
     }
     statsTable(towerSec, ['塔型', '数量', '单发', '间隔帧', '次/秒', '射程', '合计DPS'], rows);
@@ -4315,7 +5211,7 @@ function refreshUI() {
   if (isQuestWave(wave)) tags.push('任务');
   if (isBossWave(wave)) tags.push('Boss');
   const protection = (phase === PHASE.PREP || phase === PHASE.TITLE) ? ` · ${ringProtectionText()}` : '';
-  document.getElementById('wave-info').textContent = `出怪圈 · 第 ${Math.min(wave, MAXWAVE)}/${MAXWAVE} 波 · 半径 ${ringR(Math.min(wave, MAXWAVE))}${ph ? ' · ' + ph : ''}${tags.length ? ' · ' + tags.join('+') + '波' : ''}${protection}`;
+  document.getElementById('wave-info').textContent = `出怪圈 · 第 ${Math.min(wave, MAXWAVE)}/${MAXWAVE} 波 · 半径 ${ringR(Math.min(wave, MAXWAVE))}${ph ? ' · ' + ROLES[roleId].name : ''}${ph ? ' · ' + ph : ''}${tags.length ? ' · ' + tags.join('+') + '波' : ''}${protection}`;
   document.getElementById('hp').textContent = `基地 ${baseHP}/${baseMaxHp}`;
   document.getElementById('energy').textContent = `能量 ${energy}`;
   document.getElementById('gold').textContent = `金币 ${gold}`;
@@ -4358,13 +5254,15 @@ function refreshUI() {
   } else {
     lbEl.style.display = 'none';
   }
+  document.getElementById('status').style.visibility = phase === PHASE.ROLE ? 'hidden' : 'visible';
   document.getElementById('start-btn').style.display = phase === PHASE.PREP ? 'inline-block' : 'none';
   document.getElementById('pause-btn').style.display = phase === PHASE.WAVE ? 'inline-block' : 'none';
   document.getElementById('stats-btn').style.display = (phase === PHASE.PREP || phase === PHASE.WAVE) ? 'inline-block' : 'none';
   const sb = document.getElementById('start-btn');
-  if (draft) { sb.disabled = true; sb.textContent = '路径未连到出生点 ✗'; }
+  const problem = waveRouteProblem();
+  sb.disabled = Boolean(problem);
+  if (problem) sb.textContent = problem;
   else {
-    sb.disabled = false;
     const sp = activatedSpawns().length, tw = activeTowers().length;
     if (sp > 0 && tw === 0) sb.textContent = `开始出怪 ▶ · ${sp} 份编队 · 没有开火塔`;
     else if (sp >= 2) sb.textContent = `开始出怪 ▶ · ${sp} 份编队`;
@@ -4375,25 +5273,25 @@ function setStatus(t) { document.getElementById('status-text').textContent = t; 
 function showRestart(show) { document.getElementById('restart-btn').style.display = show ? 'block' : 'none'; }
 
 window.__ringTest = {
-  ringR, hpScale, spawnRingRadius, lostZonesAt, warningActive,
-  spawnWanderer, awardNewSpawnBonuses, applyRingLoss, startWave, spawnMonster,
-  waveComposition, bossSpawnId, relicPool, shopPrice, ensureEngineOffer, applyVenom, killMonster,
+  ringR, hpScale, spawnRingRadius, lostZonesAt, warningActive, clipRouteSegment,
+  // 保留旧审计钩子名称；现行版本在击杀时结算赏金。
+  spawnWanderer, awardNewSpawnBonuses: recordConnectedSpawns, applyRingLoss, startWave, spawnMonster,
+  waveComposition, bossSpawnId, relicPool, shopPrice, applyVenom, killMonster,
   executeDmgMul, buckleExecuteMul, pick3, draw, refreshUI, updateWave,
   openShop, openNextShop, closeShop,
   visibleToTower, tagDamageMul, takeOpeningShot, damageForTarget, revealBySlow, arriveMonster,
   revealByBuckle, takeIdleCharge, adjacentCooldownMul, splashRadius, openTowerMenu,
   zoneConnectionCount, ringProtectionText, removePathAfter, waveIntel, buckleHooks, zoneCovered, warnedZoneNames,
-  skipRings, skipTaxMul, skipTaxNote, announcePrep,
+  skipRings, skipTaxMul, skipTaxNote, announcePrep, questExtensionCost,
   initGame, enterTitle, togglePause, showResult, starsFor, readStats, nextSeed, mulberry32, rnd, reachableFrom,
   playSound, setSound, finishTutorial, advanceTutorial,
   camInfo: () => ({ x: cam.x, y: cam.y, z: cam.z, W, H }),
   worldToScreen: (wx, wy) => ({ x: (wx - cam.x) * cam.z, y: (wy - cam.y) * cam.z }),
   setCam: (x, y, z) => { cam.x = x; cam.y = y; if (z != null) cam.z = z; },
   hasGlobal, shopPicks, weightedPick, mutexWeight, expeditionDmgMul, bastionDmgMul,
-  focusDmgMul, applyPoison, applyMirrorAtWaveStart, clearMirrors, explode, blastReclaim, finishWave, zoneOf, gHook,
+  applyPoison, applyMirrorAtWaveStart, clearMirrors, explode, blastReclaim, finishWave, zoneOf, gHook,
   getProjectiles: () => projectiles.map(p => ({ ...p })),
   getBurning: () => burning.map(b => ({ ...b })),
-  pierceSecondary,
   // v6.3 新遗物钩子
   gHookAdd, activeTowers, swarmCdMul, endureDmgMul, tideDmgMul, resonanceDmgMul, markChill, takeBurstShot,
   // v6.12.0 商店 2.0：补给 / 幸运 / 稀有度 / 数值件家族 / 刷新
@@ -4432,7 +5330,7 @@ window.__ringTest = {
   getPlaytestExport: () => lastRunExport || playtestExport(),
   getRunLog: () => runLog,
   playtestExport, copyText,
-  getState: () => ({ phase, wave, path: path.slice(), monsters, gold, baseHP, baseMaxHp, kills, everConnected, queue, spawnTimer, paused, currentSeed, tutorialStep, ringLostHpMul, waveHpMul, draft: draft ? draft.slice() : null, energy, nodes, ownedGlobals, ownedBuckles, lockedOffers: Array.from(lockedOffers), hoardSnapshot, paidShopCount, enemyLeakDamage, intelShops, pendingMalus, quest: quest ? { ...quest } : null, deposit, pityCounter, supplyBought: { ...supplyBought }, supplyLog: supplyLog.slice(), luck: luck(), currentShop: currentShop ? { mode: currentShop.mode, rerolls: currentShop.rerolls, resolved: currentShop.resolved } : null, burning: burning.map(b => ({ ...b })) }),
+  getState: () => ({ role: roleId, phase, wave, path: path.slice(), monsters, gold, baseHP, baseMaxHp, kills, everConnected, queue, spawnTimer, paused, currentSeed, tutorialStep, ringLostHpMul, waveHpMul, draft: draft ? draft.slice() : null, energy, nodes, ownedGlobals, ownedBuckles, lockedOffers: Array.from(lockedOffers), hoardSnapshot, paidShopCount, enemyLeakDamage, intelShops, pendingMalus, quest: quest ? { ...quest } : null, deposit, pityCounter, supplyBought: { ...supplyBought }, supplyLog: supplyLog.slice(), luck: luck(), currentShop: currentShop ? { mode: currentShop.mode, rerolls: currentShop.rerolls, resolved: currentShop.resolved } : null, burning: burning.map(b => ({ ...b })) }),
   setState: s => {
     if ('wave' in s) wave = s.wave;
     if ('path' in s) path = s.path.slice();
